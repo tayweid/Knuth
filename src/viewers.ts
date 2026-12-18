@@ -32,10 +32,13 @@ export function shapeLabel(v: NamespaceVar): string {
 export class Viewer {
   private current: { name: string; rows: number; total: number } | null = null;
   private currentFigure: string | null = null;
+  /** A run's own drawing shows (showDrawn): a figure no name holds. */
+  private drawn = false;
   // The table's view (Taylor, 2026-12-18; docs/mockups/data-view.html):
   // opened large over the cells' room or small in its card, the column
   // names held at the top or not, the cell picked, and what Find marks.
-  // All of it outlives a re-read of the table (a run).
+  // All of it outlives a re-read of the table (a run). A figure opens
+  // large too, scaled to fill the room (Taylor, 2026-12-18).
   private large = false;
   private frozen = true;
   private picked: { r: number; c: number } | null = null;
@@ -80,12 +83,9 @@ export class Viewer {
   showDrawn(svgs: string[], label: string): void {
     this.current = null;
     this.currentFigure = null;
+    this.drawn = true;
     clearSafeSvgImages(this.viewer);
-    const head = document.createElement('div');
-    head.className = 'pane-title viewer-head';
-    const title = document.createElement('span');
-    title.textContent = label;
-    head.append(title);
+    const head = this.figureHead(label);
     const scroller = document.createElement('div');
     scroller.className = 'viewer-scroll';
     for (const svg of svgs) {
@@ -98,10 +98,42 @@ export class Viewer {
     }
     this.viewer.hidden = false;
     this.viewer.append(head, scroller);
+    this.paintState();
   }
 
   close(): void {
     this.closeViewer();
+  }
+
+  /** What shows, opened large (a double click on its name). */
+  enlarge(): void {
+    this.setLarge(true);
+  }
+
+  /** A figure's head: its name (a double click opens it large), the
+   *  arrows that open it large or put it back, and a ✕ for a named one. */
+  private figureHead(label: string, closes = false): HTMLElement {
+    const head = document.createElement('div');
+    head.className = 'pane-title viewer-head figure-head';
+    const title = document.createElement('span');
+    title.textContent = label;
+    title.title = 'Double-click to open large';
+    title.addEventListener('dblclick', () => this.setLarge(true));
+    const size = document.createElement('button');
+    size.type = 'button';
+    size.className = 'v-btn v-size';
+    size.addEventListener('click', () => this.setLarge(!this.large));
+    head.append(title, size);
+    if (closes) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'v-close';
+      close.textContent = '✕';
+      close.title = 'Close viewer';
+      close.addEventListener('click', () => this.closeViewer(true));
+      head.append(close);
+    }
+    return head;
   }
 
   /** RStudio-style plot pane: the figure behind a named variable. */
@@ -118,18 +150,11 @@ export class Viewer {
     }
     this.current = null;
     this.currentFigure = name;
+    this.drawn = false;
     this.viewer.hidden = false;
     clearSafeSvgImages(this.viewer);
 
-    const head = document.createElement('div');
-    head.className = 'pane-title viewer-head';
-    const title = document.createElement('span');
-    title.textContent = name;
-    const close = document.createElement('button');
-    close.textContent = '✕';
-    close.title = 'Close viewer';
-    close.addEventListener('click', () => this.closeViewer(true));
-    head.append(title, close);
+    const head = this.figureHead(name, true);
 
     const scroller = document.createElement('div');
     scroller.className = 'viewer-scroll';
@@ -139,6 +164,7 @@ export class Viewer {
     scroller.append(card);
 
     this.viewer.append(head, scroller);
+    this.paintState();
   }
 
   async open(name: string): Promise<void> {
@@ -148,6 +174,7 @@ export class Viewer {
       return;
     }
     this.currentFigure = null;
+    this.drawn = false;
     if (this.current?.name !== name) {
       this.picked = null;
       this.query = '';
@@ -292,7 +319,7 @@ export class Viewer {
    *  is in it) and takes the cells' room; small, it goes back where it
    *  was. Esc puts it back, from wherever the focus is. */
   private setLarge(on: boolean): void {
-    if (on === this.large || (on && !this.current)) return;
+    if (on === this.large || (on && !this.current && !this.currentFigure && !this.drawn)) return;
     this.large = on;
     if (on) {
       this.home = { parent: this.viewer.parentNode!, next: this.viewer.nextSibling };
@@ -379,7 +406,7 @@ export class Viewer {
    *  empties Find, then puts the table back in its card. Heard on the
    *  element, and large on the document too (the focus may be anywhere). */
   private onKey(e: KeyboardEvent): void {
-    if (!this.current || e.defaultPrevented || document.body.dataset.view) return;
+    if (!(this.current || this.large) || e.defaultPrevented || document.body.dataset.view) return;
     const input = this.viewer.querySelector<HTMLInputElement>('.v-find input');
     const inFind = !!input && e.target === input;
     const claim = () => {
@@ -420,6 +447,7 @@ export class Viewer {
     this.query = '';
     this.hits = [];
     this.here = -1;
+    this.drawn = false;
     this.current = null;
     this.currentFigure = null;
     this.viewer.hidden = true;

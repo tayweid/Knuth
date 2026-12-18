@@ -636,6 +636,36 @@ test('a table opens large from its name, with a pick, Find and the top-row hold,
   await expect(small).toBeVisible();
 });
 
+test('a figure opens large from its name, scaled to fill the room, and Esc puts it back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await boot(page);
+  await runAndFile(page, 0);
+  await runAndFile(page, 1);
+  await chipFor(page, 'figures').click();
+  const small = page.locator('#session [data-pane="figures"] .viewer');
+  await expect(small.locator('.figure img')).toBeVisible();
+  const before = (await small.locator('.figure img').boundingBox())!;
+  // A double click on the name in the Figures line opens it large.
+  await page.locator('#session [data-pane="figures"] .s-pick button', { hasText: 'ax' }).dblclick();
+  const large = page.locator('body > .viewer.large');
+  await expect(large).toBeVisible();
+  const room = (await page.locator('#doc').boundingBox())!;
+  const print = (await large.locator('.figure').boundingBox())!;
+  expect(print.width).toBeGreaterThan(room.width);
+  expect(print.height).toBeGreaterThan(room.height - 90);
+  const image = (await large.locator('.figure img').boundingBox())!;
+  expect(image.height).toBeGreaterThan(before.height * 2);
+  await page.keyboard.press('Escape');
+  await expect(large).toHaveCount(0);
+  await expect(small.locator('.figure img')).toBeVisible();
+  // The name in the card's own head opens it too; its arrows put it back.
+  await small.locator('.figure-head > span').dblclick();
+  await expect(large).toBeVisible();
+  await large.locator('.v-size').click();
+  await expect(large).toHaveCount(0);
+  await expect(small.locator('.figure img')).toBeVisible();
+});
+
 /** Every left edge #sheet takes, frame by frame, from now until `stop`. */
 async function traceColumn(page: Page) {
   await page.evaluate(() => {

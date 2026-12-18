@@ -2243,6 +2243,22 @@ body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none;
 .viewer.large .data-table td { padding: 0.22rem 0.9rem; }
 .viewer.large .viewer-foot { flex: none; padding: 0.45rem 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 
+/* A figure's head carries the arrows too; large, the print is scaled to
+   fill the room, white as under the cell. */
+.figure-head { justify-content: flex-start; gap: 6px; }
+.figure-head .v-size { margin-left: auto; letter-spacing: 0; }
+.figure-head > span { cursor: default; user-select: none; }
+.viewer.large .viewer-scroll:has(> .figure) { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.viewer.large .viewer-scroll .figure {
+  flex: 1 1 0;
+  min-height: 0;
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.viewer.large .viewer-scroll .figure img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
 /* ---------- the session: the receipt card, the chips, the Session card ---------- */
 
 /* session.ts, docs/SESSION.md. The receipt card is the frame's dark

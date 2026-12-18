@@ -1247,7 +1247,8 @@ export class Session {
     const buttons = refs.map((ref) => {
       const button = el('button', same(this.figure, ref) ? 'on' : '', this.figureLabel(ref));
       button.type = 'button';
-      button.addEventListener('click', () => void this.openFigure(ref, true));
+      // The second click of a double click opens it large.
+      button.addEventListener('click', (e) => void this.openFigure(ref, true, e.detail === 2));
       return button;
     });
     pick.replaceChildren(...buttons);
@@ -1325,12 +1326,13 @@ export class Session {
     this.paintCard();
   }
 
-  private async openFigure(ref: FigureRef, chosen = false) {
+  private async openFigure(ref: FigureRef, chosen = false, large = false) {
     if (this.away) return;
     this.figure = ref;
     if (chosen && this.figWaiting) this.figWaiting = null;
     this.openPage('figures', false);
     await this.renderFigure();
+    if (large) this.figs.enlarge();
   }
 
   private async renderFigure() {
