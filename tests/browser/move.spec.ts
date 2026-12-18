@@ -177,3 +177,39 @@ test('Tab indents in a code cell: at the caret, or the selected lines; Shift-Tab
   await expect(editor).toBeFocused();
   await expect(rows(page).nth(1).locator('.cell-grip')).toHaveAttribute('tabindex', '-1');
 });
+
+/** Copy, cut or paste on the focused element, as the Edit menu's item or
+ *  its key sends it; the text it put on, or took from, the clipboard. */
+function clip(page: Page, type: 'copy' | 'cut' | 'paste', text = '') {
+  return page.evaluate(([kind, given]) => {
+    const data = new DataTransfer();
+    if (given) data.setData('text/plain', given);
+    document.activeElement!.dispatchEvent(new ClipboardEvent(kind, { clipboardData: data, bubbles: true, cancelable: true }));
+    return data.getData('text/plain');
+  }, [type, text] as const);
+}
+
+test('a selected cell copies, cuts and pastes whole, as the file\'s own lines', async ({ page }) => {
+  await boot(page);
+  await rows(page).nth(1).locator('.cm-content').click();
+  await page.keyboard.press('Escape');
+  await expect(rows(page).nth(1)).toHaveClass(/selected/);
+  // Copy: the marker and the source. Pasted, it lands below, selected.
+  expect(await clip(page, 'copy')).toBe('# %%\na = 1\n');
+  await clip(page, 'paste', '# %%\na = 1\n');
+  expect(await firstLines(page)).toEqual(['Moving cells', 'a = 1', 'a = 1', 'b = a + 1', 'A note at the end.', 'c = b * 2']);
+  await expect(rows(page).nth(2)).toHaveClass(/selected/);
+  // From another window: cells of each kind, then text with no marker.
+  await clip(page, 'paste', '# %% [markdown]\n# From elsewhere.\n\n# %% scratch\nz = 0\n');
+  await clip(page, 'paste', 'plain = True');
+  expect(await firstLines(page)).toEqual(['Moving cells', 'a = 1', 'a = 1', 'From elsewhere.', 'z = 0', 'plain = True', 'b = a + 1', 'A note at the end.', 'c = b * 2']);
+  await expect.poll(() => saved(page)).toContain('# %%\na = 1\n\n# %% [markdown]\n# From elsewhere.\n\n# %% scratch\nz = 0\n\n# %%\nplain = True\n\n# %%\nb = a + 1\n');
+  // Cut takes the cell out and selects the next.
+  expect(await clip(page, 'cut')).toBe('# %%\nplain = True\n');
+  expect(await firstLines(page)).toEqual(['Moving cells', 'a = 1', 'a = 1', 'From elsewhere.', 'z = 0', 'b = a + 1', 'A note at the end.', 'c = b * 2']);
+  await expect(rows(page).nth(5)).toHaveClass(/selected/);
+  // In a cell's editor the clipboard is the editor's own.
+  await rows(page).nth(1).locator('.cm-content').click();
+  await clip(page, 'paste', '# %%\nnope\n');
+  expect((await firstLines(page)).length).toBe(8);
+});

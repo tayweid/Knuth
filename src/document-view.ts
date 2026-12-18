@@ -386,6 +386,10 @@ export class DocumentView {
     // it away, and the next Esc leaves the cell. Read on the window, in
     // capture, so a selected cell's keys beat everything else's.
     window.addEventListener('keydown', (e) => this.commandKey(e), { capture: true });
+    // ⌘C, ⌘X and ⌘V on a selected cell take the whole cell (clipCell).
+    for (const type of ['copy', 'cut', 'paste'] as const) {
+      window.addEventListener(type, (e) => this.clipCell(e), { capture: true });
+    }
     // The cell under the pointer is current too (paintZones).
     container.addEventListener('mouseover', (e) => {
       const root = (e.target as Element).closest?.('.cell-wrap');
@@ -483,6 +487,57 @@ export class DocumentView {
     e.preventDefault();
     e.stopPropagation();
     act();
+  }
+
+  /** Copy, cut or paste with a cell selected: the whole cell, as the lines
+   *  the file holds for it (its marker and source, without the recorded
+   *  output), on the system clipboard as plain text. So it pastes into
+   *  another Knuth window as the same kind of cell, and into anything
+   *  else as the .py text. Pasted cells land below the selected one;
+   *  text with no cell marker lands as one code cell. */
+  private clipCell(e: ClipboardEvent) {
+    const v = this.selected;
+    if (!v || document.activeElement !== v.row || !e.clipboardData) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'paste') {
+      this.pasteCells(v, e.clipboardData.getData('text/plain'));
+      return;
+    }
+    const lines = v.isPreamble ? [...this.doc.preamble] : [v.cell.marker, ...v.cell.source];
+    while (lines.length > 1 && lines[lines.length - 1].trim() === '') lines.pop();
+    e.clipboardData.setData('text/plain', lines.join('\n') + '\n');
+    if (e.type !== 'cut' || v.isPreamble) return;
+    const list = this.cellViews();
+    const next = list[list.indexOf(v) + 1] ?? list[list.indexOf(v) - 1];
+    this.unselect();
+    this.remove(v);
+    if (next && this.views.includes(next)) this.select(next);
+  }
+
+  private pasteCells(after: CellView, text: string) {
+    text = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!text.trim()) return;
+    const parsed = parseDocument(text);
+    const marked = parsed.cells.length > 0 && parsed.preamble.every((line) => line.trim() === '');
+    const cells = marked ? parsed.cells : parseDocument(`# %%\n${text}`).cells;
+    let at = after.isPreamble ? 0 : this.views.indexOf(after) + 1;
+    const pasted: CellView[] = [];
+    for (const cell of cells) {
+      const source = [...cell.source];
+      while (source.length > 1 && source[source.length - 1].trim() === '') source.pop();
+      this.ensureSeparator(this.views[at - 1]);
+      this.spliceIn(at, { kind: cell.kind, marker: cell.marker, source, output: [], trailing: [] });
+      const view = this.views[at];
+      if (at < this.views.length - 1) this.ensureSeparator(view);
+      pasted.push(view);
+      at += 1;
+    }
+    this.select(pasted[pasted.length - 1]);
+    this.onUndoable?.(
+      () => pasted.forEach((view) => this.views.includes(view) && this.remove(view, false)),
+      pasted.length > 1 ? `${pasted.length} cells pasted — ⌘Z takes them out` : 'Cell pasted — ⌘Z takes it out',
+    );
   }
 
   /** Switch a cell's kind in place. Program<->scratch keeps the same CM
@@ -1710,7 +1765,7 @@ export class DocumentView {
     this.insertAt(this.views.length, kind);
   }
 
-  private remove(v: CellView) {
+  private remove(v: CellView, undoable = true) {
     const i = this.views.indexOf(v);
     const cell = v.cell;
     this.doc.cells.splice(i, 1);
@@ -1724,7 +1779,7 @@ export class DocumentView {
     this.markStaleFromIndex(i);
     this.onChange();
     if (this.views.length === 0) this.insertAtEnd('program');
-    this.onUndoable?.(
+    if (undoable) this.onUndoable?.(
       () => this.spliceIn(Math.min(i, this.views.length), cell),
       'Cell deleted — ⌘Z restores it',
     );
