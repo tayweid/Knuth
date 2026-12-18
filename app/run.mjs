@@ -5,7 +5,7 @@
 //   npm run app                    # a new window
 //   npm run app -- ~/analysis.py   # opened on that file
 //
-// The shell is the checkout beside this one (../claerbout, or
+// The shell is the checkout beside this one (../Claerbout, or
 // CLAERBOUT_SHELL) when there is one, so a shell feature lands here the
 // day it is written; otherwise the package the deploy pins
 // (node_modules/claerbout). The run keeps its own state folder and port,
@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const sibling = path.resolve(process.env.CLAERBOUT_SHELL ?? path.join(repo, '..', 'claerbout'));
+const sibling = path.resolve(process.env.CLAERBOUT_SHELL ?? path.join(repo, '..', 'Claerbout'));
 const shell = existsSync(path.join(sibling, 'main.js')) ? sibling : path.join(repo, 'node_modules', 'claerbout');
 const electron = createRequire(path.join(shell, 'package.json'))('electron');
 const files = process.argv.slice(2).map((file) => path.resolve(file));
