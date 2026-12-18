@@ -341,6 +341,13 @@ export class Session {
       this.dataName = null;
       this.paintCard();
     });
+    // A double click on a table's name in the Data line opens it large.
+    // Read as the second click, on the line: the first click repaints the
+    // names, so no one button is clicked twice and no dblclick comes.
+    this.panes.data.querySelector<HTMLElement>('.s-pick')!.addEventListener('click', (e) => {
+      const name = (e.target as Element).closest('button')?.textContent;
+      if (name && e.detail === 2) void this.openTable(name, true);
+    });
     this.figs = new Viewer(this.panes.figures.querySelector<HTMLElement>('.s-view')!, kernel, () => {
       this.figure = null;
       this.figHeld = false;
@@ -1308,11 +1315,12 @@ export class Session {
     if (this.shows('figures')) void this.renderFigure();
   }
 
-  private async openTable(name: string) {
+  private async openTable(name: string, large = false) {
     if (this.away) return;
     this.dataName = name;
     this.openPage('data');
-    await this.data.open(name);
+    if (large) await this.data.openLarge(name);
+    else await this.data.open(name);
     if (this.data.showing !== name) this.dataName = null;
     this.paintCard();
   }

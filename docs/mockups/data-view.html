@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knuth — the Data table, opened large</title>
+    <style>
+      /* THE DATA TABLE, OPENED LARGE. A mockup, 2026-12-18 (Graphite apps
+         log 2026-12-214). Nothing here is in the app yet.
+
+         What Taylor asked for: "lets start with just the bigger view and
+         maybe a find, and maybe a highlight of the currently selected cell
+         and it's row, the way excel does it, fully highlighted cell,
+         partially highlighted row, with maybe the top row frozen with a
+         toggle beside the display name for the var." A viewer, not an
+         editor.
+
+         What is drawn:
+         - The Data card in the session column gets one new control, the
+           arrows in its head. It opens the same table over the cells'
+           room: the top bar, the rail and the kernel pill stay.
+         - Large, the head reads: name and shape, the freeze toggle right
+           beside the name, then find, then the arrows to put it back.
+           Esc puts it back too.
+         - A click selects a cell: the cell is filled and ringed, its row
+           tinted, its row number and column name lit. Arrows move it.
+           The same in the card, small.
+         - Find marks every match and counts them; Enter goes to the next,
+           Shift-Enter the last. It searches the rows loaded so far.
+         - The freeze toggle holds the column names at the top while the
+           rows scroll (on, as now), or lets them scroll away (off).
+
+         Colours and type are styles.css's own (the room's greys, the mono
+         12px table, #9db8d6 for the ring). */
+      :root {
+        --frame: #18181a;
+        --bg: #2b2a2d;
+        --pill: #232326;
+        --room-line: rgba(255, 255, 255, 0.07);
+        --room-ink: #d8d6d1;
+        --room-ink-soft: #8f8d88;
+        --ring: #9db8d6;
+        --amber: #c98a1d;
+        --mono: ui-monospace, 'SF Mono', 'Menlo', 'Consolas', monospace;
+        --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+        --topbar: 44px;
+        --edge: 8px;
+        --rail: 44px;
+        --side-w: clamp(260px, calc(30vw - 70px), 380px);
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body { background: var(--frame); color: var(--room-ink); font: 13px/1.4 var(--sans); overflow: hidden; }
+
+      /* ---- the frame, drawn only as far as it places the table ---- */
+      .topbar { position: fixed; inset: 0 0 auto 0; height: var(--topbar); display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+      .pod { background: var(--pill); border-radius: 9px; padding: 6px 12px; font: 600 13px var(--mono); }
+      .kernel { margin-left: auto; background: var(--pill); border-radius: 999px; padding: 6px 12px; font-size: 12px; color: var(--room-ink-soft); }
+      .kernel b { color: var(--room-ink); font-weight: 500; }
+      .rail { position: fixed; top: var(--topbar); bottom: var(--edge); left: 0; width: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; }
+      .rail i { width: 32px; height: 32px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+      .room { position: fixed; top: var(--topbar); bottom: var(--edge); left: var(--rail); right: calc(var(--edge) * 2 + var(--side-w)); background: var(--bg); border-radius: 12px; padding: 28px 40px; overflow: hidden; }
+      .cellbox { border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; background: #282c34; padding: 10px 14px; font: 12.5px/1.6 var(--mono); color: #abb2bf; margin-bottom: 14px; white-space: pre; }
+      .cellbox b { color: #c678dd; font-weight: 400; }
+      .note { position: fixed; left: calc(var(--rail) + 40px); bottom: 26px; max-width: 46ch; font-size: 12px; color: var(--room-ink-soft); }
+
+      /* ---- the session column ---- */
+      #session { position: fixed; top: var(--topbar); bottom: var(--edge); right: var(--edge); width: var(--side-w); display: flex; flex-direction: column; gap: var(--edge); }
+      .s-part { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--bg); border-radius: 12px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05); }
+      .s-part.on { flex: 1 1 auto; }
+      .s-part.stub { height: 34px; }
+      .s-head { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 12px; background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+      .s-title { font: 500 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--room-ink-soft); }
+      .s-part.on .s-title { color: var(--room-ink); }
+      .s-pick { flex: none; display: flex; gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--room-line); }
+      .s-pick button { font: 11.5px var(--mono); border: 1px solid var(--room-line); border-radius: 999px; background: transparent; color: var(--room-ink-soft); padding: 2px 9px; cursor: pointer; }
+      .s-pick button.on { color: var(--room-ink); background: rgba(255, 255, 255, 0.08); border-color: transparent; }
+
+      /* ---- the viewer: one element, in the card or large ---- */
+      .viewer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+      .viewer-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0.5rem 0.5rem 0.4rem 0.7rem; font-size: 12px; }
+      .v-name { font: 600 12px var(--mono); color: var(--room-ink); }
+      .v-shape { color: var(--room-ink-soft); font: 12px var(--mono); }
+      .v-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--room-ink-soft); font: 11.5px var(--sans); cursor: pointer; }
+      .v-btn:hover { color: var(--room-ink); background: rgba(255, 255, 255, 0.08); }
+      .v-btn:focus-visible, .v-find input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+      .v-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+      .v-btn.on { color: var(--room-ink); background: rgba(255, 255, 255, 0.08); }
+      .v-freeze span, .v-find { display: none; }
+      .v-space { margin-left: auto; }
+      .viewer-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
+      .viewer-foot { flex: none; padding: 0.4rem 0.7rem; font-size: 12px; color: var(--room-ink-soft); }
+
+      .data-table { border-collapse: separate; border-spacing: 0; font: 12px/1.45 var(--mono); color: var(--room-ink); }
+      .data-table th, .data-table td { padding: 0.16rem 0.55rem; border-bottom: 1px solid rgba(255, 255, 255, 0.045); white-space: nowrap; text-align: right; cursor: default; }
+      .data-table thead th { background: var(--bg); color: var(--room-ink-soft); font-weight: 600; z-index: 1; }
+      .viewer.frozen .data-table thead th { position: sticky; top: 0; }
+      .data-table tbody th { color: var(--room-ink-soft); font-weight: 400; text-align: left; }
+
+      /* The selection, as a sheet draws it: the row tinted, its number and
+         the column's name lit, the cell itself filled and ringed. */
+      .data-table tr.row-on > * { background: rgba(157, 184, 214, 0.07); }
+      .data-table tr.row-on > th, .data-table thead th.col-on { color: var(--room-ink); }
+      .data-table thead th.col-on { box-shadow: inset 0 -2px 0 var(--ring); }
+      .data-table td.cell-on { background: rgba(157, 184, 214, 0.2); box-shadow: inset 0 0 0 1.5px var(--ring); color: #fff; }
+      .data-table td.hit { background: rgba(201, 138, 29, 0.22); }
+      .data-table td.hit.here { background: rgba(201, 138, 29, 0.5); color: #fff; }
+
+      /* ---- large: over the cells' room, the frame left as it is ---- */
+      .viewer.large { position: fixed; top: var(--topbar); bottom: var(--edge); left: var(--rail); right: var(--edge); z-index: 8; background: var(--bg); border-radius: 12px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05); overflow: hidden; }
+      .viewer.large .viewer-head { height: 40px; padding: 0 8px 0 16px; background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+      .viewer.large .v-name { font-size: 13px; }
+      .viewer.large .v-freeze span { display: inline; }
+      .viewer.large .v-find { display: flex; align-items: center; gap: 6px; }
+      .v-find input { width: 180px; height: 24px; padding: 0 9px; border: 1px solid var(--room-line); border-radius: 999px; background: rgba(0, 0, 0, 0.18); color: var(--room-ink); font: 12px var(--sans); outline: none; }
+      .v-find input::placeholder { color: var(--room-ink-soft); }
+      .v-count { min-width: 5.5ch; font: 11.5px var(--sans); color: var(--room-ink-soft); font-variant-numeric: tabular-nums; }
+      .viewer.large .data-table { font-size: 12.5px; }
+      .viewer.large .data-table th, .viewer.large .data-table td { padding: 0.22rem 0.9rem; }
+      .viewer.large .viewer-scroll { padding: 0 8px; }
+      .viewer.large .viewer-foot { padding: 0.45rem 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <span class="pod">analysis.py</span>
+      <span class="kernel"><b>uv</b> · Python 3.13 · ready</span>
+    </div>
+    <div class="rail"><i></i><i></i><i></i><i></i><i></i></div>
+
+    <div class="room">
+      <div class="cellbox"><b>import</b> pandas <b>as</b> pd
+df = pd.read_csv("sales.csv")</div>
+      <div class="cellbox">by_region = df.groupby("region").revenue.sum()</div>
+    </div>
+    <p class="note">Mockup. Click the arrows in the Data card to open the table large; click a cell; type in Find; Esc puts it back.</p>
+
+    <div id="session">
+      <div class="s-part stub"><div class="s-head"><span class="s-title">Variables</span></div></div>
+      <div class="s-part on">
+        <div class="s-head"><span class="s-title">Data</span></div>
+        <div class="s-pick"><button class="on">df</button><button>by_region</button></div>
+        <div class="viewer frozen" id="viewer">
+          <div class="viewer-head">
+            <span class="v-name">df</span>
+            <button type="button" class="v-btn v-freeze on" id="freeze" title="Keep the column names at the top while the rows scroll" aria-pressed="true">
+              <svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5" /><path d="M1.5 5h11" /></svg><span>Top row</span>
+            </button>
+            <span class="v-shape">240×6</span>
+            <span class="v-space"></span>
+            <label class="v-find"><input id="find" type="search" placeholder="Find" aria-label="Find in the table" /><span class="v-count" id="count"></span></label>
+            <button type="button" class="v-btn" id="size" title="Open large" aria-label="Open large">
+              <svg viewBox="0 0 14 14" aria-hidden="true"><path id="size-glyph" d="M8.5 1.5h4v4M12.5 1.5 8 6M5.5 12.5h-4v-4M1.5 12.5 6 8" /></svg>
+            </button>
+          </div>
+          <div class="viewer-scroll"><table class="data-table"><thead></thead><tbody></tbody></table></div>
+          <div class="viewer-foot">240 rows</div>
+        </div>
+      </div>
+      <div class="s-part stub"><div class="s-head"><span class="s-title">Figures</span></div></div>
+    </div>
+
+    <script>
+      const columns = ['date', 'region', 'rep', 'units', 'price', 'revenue'];
+      const regions = ['North', 'South', 'East', 'West'];
+      const reps = ['Avery', 'Blake', 'Casey', 'Devon', 'Emery', 'Finley'];
+      const rows = Array.from({ length: 240 }, (_, i) => {
+        const units = 3 + ((i * 7) % 41);
+        const price = 12.5 + ((i * 13) % 17) * 1.25;
+        const day = String(1 + (i % 28)).padStart(2, '0');
+        const month = String(1 + Math.floor(i / 28) % 12).padStart(2, '0');
+        return [`2026-${month}-${day}`, regions[i % 4], reps[(i * 5) % 6], String(units), price.toFixed(2), (units * price).toFixed(2)];
+      });
+
+      const viewer = document.getElementById('viewer');
+      const home = viewer.parentElement;
+      const thead = viewer.querySelector('thead');
+      const tbody = viewer.querySelector('tbody');
+      thead.innerHTML = `<tr><th></th>${columns.map((c) => `<th>${c}</th>`).join('')}</tr>`;
+      tbody.innerHTML = rows.map((r, i) => `<tr><th>${i}</th>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('');
+
+      // ---- selection ----
+      let at = null;
+      function select(r, c, scroll = true) {
+        r = Math.max(0, Math.min(rows.length - 1, r));
+        c = Math.max(0, Math.min(columns.length - 1, c));
+        viewer.querySelectorAll('.row-on, .cell-on, .col-on').forEach((el) => el.classList.remove('row-on', 'cell-on', 'col-on'));
+        const tr = tbody.rows[r];
+        tr.classList.add('row-on');
+        tr.cells[c + 1].classList.add('cell-on');
+        thead.rows[0].cells[c + 1].classList.add('col-on');
+        at = { r, c };
+        if (scroll) tr.cells[c + 1].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      tbody.addEventListener('click', (e) => {
+        const td = e.target.closest('td');
+        if (td) select(td.parentElement.sectionRowIndex, td.cellIndex - 1, false);
+      });
+
+      // ---- large and back ----
+      const size = document.getElementById('size');
+      const OUT = 'M8.5 1.5h4v4M12.5 1.5 8 6M5.5 12.5h-4v-4M1.5 12.5 6 8';
+      const IN = 'M12.5 5.5h-4v-4M8.5 5.5 13 1M1.5 8.5h4v4M5.5 8.5 1 13';
+      function setLarge(on) {
+        viewer.classList.toggle('large', on);
+        (on ? document.body : home).append(viewer);
+        document.getElementById('size-glyph').setAttribute('d', on ? IN : OUT);
+        size.title = on ? 'Back to the card (Esc)' : 'Open large';
+        size.setAttribute('aria-label', size.title);
+        if (at) select(at.r, at.c);
+        if (!on) find.value = '', search();
+      }
+      size.addEventListener('click', () => setLarge(!viewer.classList.contains('large')));
+
+      // ---- freeze ----
+      const freeze = document.getElementById('freeze');
+      freeze.addEventListener('click', () => {
+        const on = viewer.classList.toggle('frozen');
+        freeze.classList.toggle('on', on);
+        freeze.setAttribute('aria-pressed', String(on));
+      });
+
+      // ---- find ----
+      const find = document.getElementById('find');
+      const count = document.getElementById('count');
+      let hits = [];
+      let here = -1;
+      function go(step) {
+        if (!hits.length) return;
+        hits[here]?.classList.remove('here');
+        here = (here + step + hits.length) % hits.length;
+        const td = hits[here];
+        td.classList.add('here');
+        select(td.parentElement.sectionRowIndex, td.cellIndex - 1);
+        count.textContent = `${here + 1} of ${hits.length}`;
+      }
+      function search() {
+        hits.forEach((td) => td.classList.remove('hit', 'here'));
+        const q = find.value.trim().toLowerCase();
+        hits = q ? [...tbody.querySelectorAll('td')].filter((td) => td.textContent.toLowerCase().includes(q)) : [];
+        hits.forEach((td) => td.classList.add('hit'));
+        here = -1;
+        count.textContent = q ? (hits.length ? '' : 'none') : '';
+        go(1);
+      }
+      find.addEventListener('input', search);
+      find.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') go(e.shiftKey ? -1 : 1);
+      });
+
+      // ---- keys ----
+      window.addEventListener('keydown', (e) => {
+        const large = viewer.classList.contains('large');
+        if (e.key === 'Escape' && large) {
+          if (document.activeElement === find && find.value) find.value = '', search();
+          else setLarge(false);
+          return;
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && large) {
+          e.preventDefault();
+          find.focus();
+          find.select();
+          return;
+        }
+        if (document.activeElement === find || !at) return;
+        const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+        if (!move) return;
+        e.preventDefault();
+        select(at.r + move[0], at.c + move[1]);
+      });
+
+      select(2, 3, false);
+      if (location.hash === '#large') setLarge(true);
+    </script>
+  </body>
+</html>

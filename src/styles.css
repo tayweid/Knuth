@@ -2153,6 +2153,96 @@ body[data-view='grid'] .cell-grip { display: none; }
 
 .viewer-foot button:hover { background: rgba(255, 255, 255, 0.07); }
 
+/* The table's head (viewers.ts; docs/mockups/data-view.html): its name,
+   the top-row hold right beside it, its shape, then Find (large only),
+   the arrows that open it large or put it back, and its ✕. */
+.table-head { justify-content: flex-start; gap: 6px; padding: 0.45rem 0.4rem 0.35rem 0.7rem; }
+.v-name { font: 600 12px var(--mono); color: var(--room-ink); cursor: default; user-select: none; }
+.v-shape { margin-right: auto; font: 12px var(--mono); color: var(--room-ink-soft); white-space: nowrap; }
+.viewer-head .v-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font: 11.5px var(--sans);
+}
+.viewer-head .v-btn:hover,
+.viewer-head .v-btn.on { color: var(--room-ink); background: rgba(255, 255, 255, 0.08); }
+.v-btn:focus-visible,
+.v-find input:focus-visible { outline: 2px solid #9db8d6; outline-offset: 1px; }
+.v-btn .ico { width: 13px; height: 13px; }
+.v-freeze span,
+.v-find { display: none; }
+.viewer-scroll:focus { outline: none; }
+.viewer:not(.frozen) .data-table thead th { position: static; }
+
+/* The pick, as a sheet draws it: the row tinted, its number and the
+   column's name lit, the cell itself filled and ringed. Find's matches
+   are amber, the one it stands on stronger. */
+.data-table td { cursor: default; }
+.data-table tr.row-on > * { background-image: linear-gradient(rgba(157, 184, 214, 0.07), rgba(157, 184, 214, 0.07)); }
+.data-table tr.row-on > th,
+.data-table thead th.col-on { color: var(--room-ink); }
+.data-table thead th.col-on { box-shadow: inset 0 -2px 0 #9db8d6; }
+.data-table td.cell-on { background: rgba(157, 184, 214, 0.2); box-shadow: inset 0 0 0 1.5px #9db8d6; color: #fff; }
+.data-table td.hit { background: rgba(201, 138, 29, 0.22); }
+.data-table td.hit.here { background: rgba(201, 138, 29, 0.5); color: #fff; }
+
+/* Large: out of its card, over the cells' room and the column, under
+   the top bar and beside the rail. Source and grid views have no
+   session to show (session.ts, away). */
+.viewer.large {
+  --s-card: var(--bg);
+  position: fixed;
+  top: var(--topbar);
+  bottom: var(--edge);
+  left: var(--rail);
+  right: var(--edge);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--room-ink);
+  color-scheme: dark;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+.viewer.large[hidden],
+body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none; }
+.viewer.large .viewer-head {
+  flex: none;
+  height: 40px;
+  padding: 0 8px 0 16px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.viewer.large .v-name { font-size: 13px; }
+.viewer.large .v-freeze span { display: inline; }
+.viewer.large .v-find { display: flex; align-items: center; gap: 6px; }
+.viewer.large .v-close { display: none; }
+.v-find input {
+  width: 180px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--room-line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--room-ink);
+  font: 12px var(--sans);
+  outline: none;
+}
+.v-find input::placeholder { color: var(--room-ink-soft); }
+.v-count { min-width: 5.5ch; font: 11.5px var(--sans); color: var(--room-ink-soft); font-variant-numeric: tabular-nums; }
+.viewer.large .viewer-scroll { padding: 0 8px; }
+.viewer.large .data-table { font-size: 12.5px; }
+.viewer.large .data-table th,
+.viewer.large .data-table td { padding: 0.22rem 0.9rem; }
+.viewer.large .viewer-foot { flex: none; padding: 0.45rem 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
 /* ---------- the session: the receipt card, the chips, the Session card ---------- */
 
 /* session.ts, docs/SESSION.md. The receipt card is the frame's dark

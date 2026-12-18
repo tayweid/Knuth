@@ -577,6 +577,65 @@ test('a table pages in the Data page, and a figure opens in the Figures page', a
   await expect(page.locator('#session [data-pane="figures"] .viewer .figure svg')).toHaveCount(0);
 });
 
+test('a table opens large from its name, with a pick, Find and the top-row hold, and Esc puts it back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await boot(page);
+  await runAndFile(page, 0);
+  await chipFor(page, 'data').click();
+  // A double click on the name in the Data line opens the table large.
+  await page.locator('#session [data-pane="data"] .s-pick button', { hasText: 'prices' }).dblclick();
+  const large = page.locator('body > .viewer.large');
+  await expect(large).toBeVisible();
+  await expect(large.locator('.v-name')).toHaveText('prices');
+  await expect(large.locator('.v-shape')).toHaveText('250×2');
+  const room = await page.locator('#doc').boundingBox();
+  const box = await large.boundingBox();
+  expect(box!.width).toBeGreaterThan(room!.width);
+  // A click picks a cell: it, its row and its column's name are marked;
+  // the arrows move the pick.
+  const body = large.locator('tbody');
+  await body.locator('tr').nth(2).locator('td').nth(1).click();
+  await expect(body.locator('td.cell-on')).toHaveText('798');
+  await expect(body.locator('tr.row-on th')).toHaveText('2');
+  await expect(large.locator('thead th.col-on')).toHaveText('quantity');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await expect(body.locator('tr.row-on th')).toHaveText('3');
+  await expect(large.locator('thead th.col-on')).toHaveText('price');
+  // Find marks the matches, counts them and steps through them.
+  await page.keyboard.press('ControlOrMeta+f');
+  const find = large.locator('.v-find input');
+  await expect(find).toBeFocused();
+  await find.fill('79');
+  await expect(large.locator('.v-count')).toHaveText('1 of 11');
+  await expect(body.locator('td.hit')).toHaveCount(11);
+  await expect(body.locator('td.hit.here')).toHaveText('799');
+  await find.press('Enter');
+  await expect(large.locator('.v-count')).toHaveText('2 of 11');
+  await expect(body.locator('td.cell-on')).toHaveText('798');
+  // The top row holds, until its toggle lets it go.
+  const head = large.locator('thead th').nth(1);
+  await expect(head).toHaveCSS('position', 'sticky');
+  await large.locator('.v-freeze').click();
+  await expect(head).toHaveCSS('position', 'static');
+  await large.locator('.v-freeze').click();
+  // Esc empties Find, then puts the table back in its card, pick kept.
+  await find.press('Escape');
+  await expect(find).toHaveValue('');
+  await expect(large).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(large).toHaveCount(0);
+  const small = page.locator('#session [data-pane="data"] .viewer');
+  await expect(small.locator('td.cell-on')).toHaveText('798');
+  await expect(small.locator('.v-find')).toBeHidden();
+  // The name in the card's own head opens it too; its arrows put it back.
+  await small.locator('.v-name').dblclick();
+  await expect(large).toBeVisible();
+  await large.locator('.v-size').click();
+  await expect(large).toHaveCount(0);
+  await expect(small).toBeVisible();
+});
+
 /** Every left edge #sheet takes, frame by frame, from now until `stop`. */
 async function traceColumn(page: Page) {
   await page.evaluate(() => {
