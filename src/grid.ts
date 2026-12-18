@@ -1,13 +1,14 @@
 // The grid: a .csv/.tsv file as a table of cells, each one editable in
 // place. Deliberately a viewer with a pen, not a spreadsheet — no
-// formulas, sorting, resizing, or column operations. The grid owns the
+// formulas, sorting or resizing; rows and columns can be added. The grid owns the
 // file's physical lines while it is on screen and rewrites only the
 // lines of the row a cell belongs to (src/format/csv.ts), so a cell edit
 // is a one-line diff; the document view reparses the lines after each
 // change and marks the file dirty.
 //
 // Keys: arrows move, Enter/F2 (or typing) edits, Enter commits and moves
-// down (past the last row: appends one), Tab commits and moves right,
+// down (past the last row: appends one), Tab commits and moves right
+// (past the end of the first row: a new column),
 // Escape reverts, Backspace/Delete clears — and on a row that is already
 // entirely empty, removes it.
 //
@@ -237,6 +238,10 @@ export class GridView {
         return;
       case 'Tab':
         if (this.move(r, e.shiftKey ? c - 1 : c + 1, e)) return;
+        if (!e.shiftKey && this.addColumn(r)) {
+          e.preventDefault();
+          return;
+        }
         // Off the row's end: wrap to the next (or previous) row.
         this.move(e.shiftKey ? r - 1 : r + 1, e.shiftKey ? this.cols - 1 : 0, e);
         return;
@@ -276,7 +281,7 @@ export class GridView {
       case 'Tab':
         e.preventDefault();
         this.commit();
-        if (!this.move(r, e.shiftKey ? c - 1 : c + 1)) {
+        if (!this.move(r, e.shiftKey ? c - 1 : c + 1) && (e.shiftKey || !this.addColumn(r))) {
           this.move(e.shiftKey ? r - 1 : r + 1, e.shiftKey ? this.cols - 1 : 0);
         }
         return;
@@ -404,6 +409,20 @@ export class GridView {
     this.record({ start, before: [], after: this.opts.lines.slice(start), r: this.rows.length - 1, c: 0 });
     this.renderPage();
     this.opts.onChange(this.opts.lines);
+  }
+
+  /** Tab past the end of the first row makes a new column: the way
+   *  columns are added, as Enter past the last row adds a row. Only from
+   *  a first row whose last cell is filled, so Tab on any other row
+   *  still wraps, and an empty new column is not followed by another.
+   *  The column is on screen only: no line changes until a cell in it is
+   *  typed into, and then only that row's (setValue pads the row). */
+  private addColumn(r: number): boolean {
+    if (this.opts.readOnly || r !== 0 || !(this.rows[0].raws[this.cols - 1] ?? '')) return false;
+    this.cols += 1;
+    this.renderPage();
+    this.move(0, this.cols - 1);
+    return true;
   }
 
   private removeRow(r: number, c: number) {

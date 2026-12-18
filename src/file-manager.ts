@@ -91,6 +91,12 @@ export function isCellDocument(name: string): boolean {
   return /\.py$/i.test(name) || isNotebook(name);
 }
 
+/** Which view a name opens in: the cells, or a plain file of its
+ *  extension (the grid for .csv/.tsv, a grammar for the rest). */
+function viewOf(name: string): string {
+  return isCellDocument(name) ? 'cells' : (name.match(/\.[^./]+$/)?.[0].toLowerCase() ?? '');
+}
+
 /** The folder part of an absolute path, either separator. */
 export function dirname(path: string): string {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
@@ -1202,9 +1208,28 @@ export class FileManager {
     if (error !== null) this.hooks.message(`Could not save ${this.name}: ${error}`);
   }
 
+  /** Rename, and show the document in the view its new name calls for:
+   *  a file renamed to a.csv becomes its grid, one renamed to a.py its
+   *  cells. A new document nobody has typed in starts as that kind of
+   *  file (an empty table, not a cell marker in a CSV). */
+  async rename(newName: string): Promise<boolean> {
+    const before = this.name;
+    const unsaved = !this.path && !this.handle;
+    if (!(await this.renameFile(newName))) return false;
+    if (viewOf(before) === viewOf(this.name)) return true;
+    let doc = this.hooks.getDoc();
+    if (unsaved) {
+      const text = serializeDocument(doc);
+      if (text === NEW_DOC && !isCellDocument(this.name)) doc = parseDocument('');
+      else if (text === '' && isCellDocument(this.name)) doc = parseDocument(NEW_DOC);
+    }
+    this.hooks.showDoc?.(doc);
+    return true;
+  }
+
   /** Rename in place (Chromium handle.move); a name typed without an
    *  extension keeps the file's current one. */
-  async rename(newName: string): Promise<boolean> {
+  private async renameFile(newName: string): Promise<boolean> {
     newName = newName.trim();
     if (!newName) return false;
     if (!/\.[^./]+$/.test(newName)) {

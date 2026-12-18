@@ -283,3 +283,62 @@ test('a .tsv splits on tabs; a .txt gets no grid', async ({ page }) => {
   // No other view to switch to: the switch rests.
   await expect(page.locator('#view-toggle')).toHaveAttribute('aria-disabled', 'true');
 });
+
+test('Tab past the end of the first row adds a column; on other rows it wraps', async ({ page }) => {
+  await seed(page, 'people.csv', CSV);
+  await page.goto('/');
+  const grid = page.locator('table.grid');
+  await expect(grid).toBeVisible();
+  const cell = (r: number, c: number) => grid.locator('tr').nth(r).locator('td').nth(c);
+  await cell(0, 1).click();
+  await page.keyboard.press('Tab');
+  await expect(grid.locator('tr').nth(0).locator('td')).toHaveCount(3);
+  await expect(cell(0, 2)).toBeFocused();
+  // A column on screen only: no line has changed yet.
+  expect(await stashedText(page)).toBe(CSV);
+  // An empty new column is not followed by another: Tab wraps.
+  await page.keyboard.press('Tab');
+  await expect(grid.locator('tr').nth(0).locator('td')).toHaveCount(3);
+  await expect(cell(1, 0)).toBeFocused();
+  // Typed into, only that row's line changes.
+  await cell(0, 2).click();
+  await page.keyboard.type('city');
+  await page.keyboard.press('Tab');
+  await expect(grid.locator('tr').nth(0).locator('td')).toHaveCount(4);
+  await expect.poll(() => stashedText(page)).toBe('name,age,city\nada,36\ngrace,45\n');
+  await cell(1, 2).click();
+  await page.keyboard.type('London');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => stashedText(page)).toBe('name,age,city\nada,36,London\ngrace,45\n');
+  // Off the end of any other row, Tab still wraps.
+  await cell(1, 3).click();
+  await page.keyboard.press('Tab');
+  await expect(cell(2, 0)).toBeFocused();
+});
+
+test('a new document renamed to a .csv becomes an empty grid, and back', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#sheet .cm-content').first()).toBeVisible();
+  const rename = async (name: string) => {
+    await page.locator('#file-name').click();
+    const input = page.locator('#file-name input.rename');
+    await input.fill(name);
+    await input.press('Enter');
+    await expect(page.locator('#file-name')).toHaveText(name);
+  };
+  await rename('people.csv');
+  const grid = page.locator('table.grid');
+  await expect(grid).toBeVisible();
+  await expect(grid.locator('td')).toHaveCount(1);
+  await expect(grid.locator('td')).toHaveText('');
+  await grid.locator('td').click();
+  await page.keyboard.type('name');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('age');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => stashedText(page)).toBe('name,age');
+  // Renamed to a .py with something in it, the text is kept as it is.
+  await rename('people.py');
+  await expect(grid).toHaveCount(0);
+  await expect(page.locator('#sheet .cm-content').first()).toContainText('name,age');
+});
