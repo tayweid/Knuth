@@ -21,8 +21,10 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { Compartment, Prec, RangeSet, RangeSetBuilder, type Extension } from '@codemirror/state';
+import { Compartment, EditorSelection, Prec, RangeSet, RangeSetBuilder, countColumn, type Extension } from '@codemirror/state';
+import { indentLess, indentMore } from '@codemirror/commands';
 import {
+  acceptCompletion,
   autocompletion,
   closeCompletion,
   completionStatus,
@@ -281,6 +283,29 @@ const escapeBeforeHints = Prec.highest(
     },
   ]),
 );
+
+/** Tab as VS Code and Jupyter have it: an open hint is taken; a selection
+ *  has its lines indented; a bare caret gets one indent, up to the next
+ *  stop of the file's unit. Shift-Tab takes an indent off the lines.
+ *  Unbound, Tab left the editor for the next button (the cell's grip). */
+function tabIndent(cm: EditorView): boolean {
+  if (acceptCompletion(cm)) return true;
+  if (cm.state.selection.ranges.some((range) => !range.empty)) return indentMore(cm);
+  const unit = cm.state.facet(indentUnit);
+  cm.dispatch(
+    cm.state.changeByRange((range) => {
+      const line = cm.state.doc.lineAt(range.head);
+      const column = countColumn(line.text, cm.state.tabSize, range.head - line.from);
+      const insert = unit.includes('\t') ? '\t' : ' '.repeat(unit.length - (column % unit.length));
+      return {
+        changes: { from: range.head, insert },
+        range: EditorSelection.cursor(range.head + insert.length),
+      };
+    }),
+    { userEvent: 'input.indent', scrollIntoView: true },
+  );
+  return true;
+}
 
 /** Jedi's kinds, in CodeMirror's icon vocabulary. */
 const COMPLETION_KIND: Record<string, string> = {
@@ -1285,6 +1310,7 @@ export class DocumentView {
       grip.className = 'cell-grip';
       grip.title = 'Drag to move the cell';
       grip.setAttribute('aria-label', 'Move cell');
+      grip.tabIndex = -1; // a pointer's control: Tab passes it by
       grip.innerHTML = '<svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>';
       grip.addEventListener('pointerdown', (e) => this.startDrag(v, e));
       row.append(grip);
@@ -1518,6 +1544,7 @@ export class DocumentView {
       { key: 'Alt-Enter', run: () => (this.runAndInsertBelow(v), true) },
       { key: 'Mod-Shift-Enter', run: () => (this.insertAfter(v, 'program'), true) },
       { key: 'Backspace', run: () => this.backspaceOnEmpty(v) },
+      { key: 'Tab', run: tabIndent, shift: indentLess },
       {
         key: 'ArrowUp',
         run: (cm) => {

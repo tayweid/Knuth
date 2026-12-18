@@ -157,3 +157,23 @@ test('Esc, or letting go where it started, leaves the cell where it was', async 
   expect(await firstLines(page)).toEqual(order);
   await expect(rows(page).nth(1)).not.toHaveClass(/just-moved/);
 });
+
+test('Tab indents in a code cell: at the caret, or the selected lines; Shift-Tab takes it off; the grip is out of Tab\'s way', async ({ page }) => {
+  await boot(page);
+  const editor = rows(page).nth(1).locator('.cm-content');
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('if a:\nx');
+  // Auto-indent put x at four; Tab takes the caret on to the next stop.
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('y');
+  await expect(editor).toBeFocused();
+  await expect.poll(() => saved(page)).toContain('# %%\nif a:\n    x   y\n');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => saved(page)).toContain('# %%\n    if a:\n        x   y\n');
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => saved(page)).toContain('# %%\nif a:\n    x   y\n');
+  await expect(editor).toBeFocused();
+  await expect(rows(page).nth(1).locator('.cell-grip')).toHaveAttribute('tabindex', '-1');
+});
