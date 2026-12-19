@@ -446,6 +446,9 @@ def kernel_environ(environment=None):
     existing = environ.get("PYTHONPATH")
     environ["PYTHONPATH"] = path if not existing else path + os.pathsep + existing
     environ[DOCUMENT_VAR] = environment.document
+    # The PNG renderer belongs to the engine, even for a document with
+    # no packages installed. No engine site-packages on the cell's path.
+    environ["KNUTH_ENGINE_PYTHON"] = sys.executable
     uv = find_uv()
     if uv:
         environ[UV_VAR] = uv

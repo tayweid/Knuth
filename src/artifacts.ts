@@ -71,33 +71,43 @@ export function figurePath(name: string): string {
   return `figs/${name}.svg`;
 }
 
-export function manifestText(names: string[]): string {
+export function manifestText(names: string[], pngs: string[] = []): string {
   return (
     // Sorted as paths, as artifacts.py does: "fig-…" sorts before "fig".
-    JSON.stringify({ version: MANIFEST_VERSION, figures: names.map(figurePath).sort() }, null, 2) + '\n'
+    JSON.stringify({
+      version: MANIFEST_VERSION,
+      figures: names.map(figurePath).sort(),
+      pngs: pngs.length ? pngs.map((n) => `figs/${n}.png`).sort() : undefined,
+    }, null, 2) + '\n'
   );
 }
 
 /** Parse only safe current-format paths; malformed manifests own nothing. */
-export function parseOwnedFigureNames(raw: string): Set<string> {
+export function parseOwnedFigures(raw: string) {
+  const empty = { names: new Set<string>(), pngs: new Set<string>() };
   try {
-    const data = JSON.parse(raw) as unknown;
-    if (!data || typeof data !== 'object') return new Set();
-    const manifest = data as { version?: unknown; figures?: unknown };
-    if (manifest.version !== MANIFEST_VERSION || !Array.isArray(manifest.figures)) {
-      return new Set();
-    }
+    const { version, figures, pngs: companions = [] } = JSON.parse(raw);
+    if (version !== MANIFEST_VERSION || !Array.isArray(figures) || !Array.isArray(companions)) return empty;
     const names = new Set<string>();
-    for (const path of manifest.figures) {
-      if (typeof path !== 'string' || !path.startsWith('figs/') || !path.endsWith('.svg')) {
-        return new Set();
-      }
+    const pngs = new Set<string>();
+    for (const path of figures) {
+      if (typeof path !== 'string') return empty;
       const name = path.slice('figs/'.length, -'.svg'.length);
-      if (!isFigureName(name) || path !== `figs/${name}.svg`) return new Set();
+      if (!isFigureName(name) || path !== `figs/${name}.svg`) return empty;
       names.add(name);
     }
-    return names;
+    for (const path of companions) {
+      if (typeof path !== 'string') return empty;
+      const name = path.slice('figs/'.length, -'.png'.length);
+      if (!names.has(name) || path !== `figs/${name}.png`) return empty;
+      pngs.add(name);
+    }
+    return { names, pngs };
   } catch {
-    return new Set();
+    return empty;
   }
+}
+
+export function parseOwnedFigureNames(raw: string): Set<string> {
+  return parseOwnedFigures(raw).names;
 }

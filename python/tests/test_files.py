@@ -173,6 +173,42 @@ def test_write_contract_extra_files_land_in_the_same_generation(tmp_path):
     assert document.read_text() == "# %%\n"
 
 
+def test_legacy_svg_does_not_claim_a_user_png(tmp_path):
+    figs = tmp_path / "figs"
+    figs.mkdir()
+    (figs / "mine.png").write_bytes(b"mine")
+    manifest = tmp_path / ".knuth-artifacts.json"
+    manifest.write_text('{"version": 1, "figures": ["figs/mine.svg"]}')
+    contract.write_contract(tmp_path, {}, {"mine": "<svg/>", "other": "<svg/>"})
+    assert json.loads(manifest.read_text())["pngs"] == ["figs/other.png"]
+    assert (figs / "other.png").is_file()
+    contract.write_contract(tmp_path, {}, {})
+    assert (figs / "mine.png").read_bytes() == b"mine"
+    assert not (figs / "other.png").exists()
+
+
+def test_png_uses_only_embedded_images_and_updates_with_the_svg(tmp_path):
+    from PIL import Image
+
+    image = tmp_path / "external.png"
+    Image.new("RGB", (10, 10), "red").save(image)
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">'
+        f'<image width="10" height="10" href="{image.as_posix()}"/>'
+        '<rect x="10" width="10" height="10" fill="blue"/></svg>'
+    )
+    png = tmp_path / "figs" / "plot.png"
+    for color, expected in [("blue", (0, 0, 255, 255)), ("white", (255, 255, 255, 255))]:
+        contract.write_contract(tmp_path, {}, {"plot": svg.replace("blue", color)})
+        with Image.open(png) as rendered:
+            assert rendered.getpixel((400, 400))[-1] == 0
+            assert rendered.getpixel((1200, 400)) == expected
+        if color == "white":
+            png.unlink()
+            contract.write_contract(tmp_path, {}, {"plot": svg.replace("blue", color)})
+            assert png.exists()
+
+
 def test_write_contract_refuses_unsafe_figure_names(tmp_path):
     with pytest.raises(ValueError):
         contract.write_contract(tmp_path, {}, {"../escape": "<svg/>"})

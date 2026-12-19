@@ -1,21 +1,18 @@
-// The folder contract written by the page through path-based file
-// primitives — the TypeScript twin of python/knuth/contract.py, for the one
-// case where no engine can write it: Knuth.app running Python in the tab,
-// where the shell reads and writes files on the page's behalf (APP.md,
-// "One Python, chosen once": Pyodide). The ownership rule is the same as everywhere else:
-// values.json wholesale, figs/<name>.svg for each named figure, and only
-// figures the manifest says we wrote are ever deleted.
+// The page's twin of python/knuth/contract.py, used with an attached
+// folder in a browser tab and with shell paths in the Pyodide app.
 
 import {
   ARTIFACT_MANIFEST,
   isFigureName,
   manifestText,
-  parseOwnedFigureNames,
+  parseOwnedFigures,
 } from './artifacts.ts';
 
 export interface PathIO {
   /** File text, or null when it does not exist or cannot be read. */
   read(path: string): Promise<string | null>;
+  exists(path: string): Promise<boolean>;
+  writePng(path: string, svg: string): Promise<boolean>;
   /** Whole-file write, creating parent folders; false on failure. */
   write(path: string, text: string): Promise<boolean>;
   /** Delete one file; a missing file counts as success. */
@@ -40,22 +37,37 @@ export async function writeContract(
   const manifestPath = `${root}/${ARTIFACT_MANIFEST}`;
   const previousText = await io.read(manifestPath);
   // Without a trustworthy record, Knuth owns nothing and deletes nothing.
-  const previous = previousText === null ? new Set<string>() : parseOwnedFigureNames(previousText);
+  const previous = parseOwnedFigures(previousText ?? '{}');
+  const pngs: string[] = [];
 
   if (!(await io.write(`${root}/values.json`, JSON.stringify(values, null, 2) + '\n'))) {
     throw new Error('could not write values.json');
   }
   for (const name of names) {
-    if (!(await io.write(`${root}/figs/${name}.svg`, figures[name]))) {
-      throw new Error(`could not write figs/${name}.svg`);
+    const svg = `${root}/figs/${name}.svg`;
+    const png = `${root}/figs/${name}.png`;
+    const exists = await io.exists(png);
+    const owned = previous.pngs.has(name);
+    // Match contract.py. Unchanged drawings keep the same PNG bytes,
+    // even when the notebook moves between Python engines.
+    const unchanged = owned && exists && await io.read(svg) === figures[name];
+    if (owned || !exists) {
+      if (!unchanged && !(await io.writePng(png, figures[name]))) {
+        throw new Error(`could not write figs/${name}.png`);
+      }
+      pngs.push(name);
     }
+    if (!(await io.write(svg, figures[name]))) throw new Error(`could not write figs/${name}.svg`);
   }
   const current = new Set(names);
-  for (const name of previous) {
+  for (const name of previous.names) {
     if (!current.has(name)) await io.remove(`${root}/figs/${name}.svg`);
   }
+  for (const name of previous.pngs) {
+    if (!current.has(name)) await io.remove(`${root}/figs/${name}.png`);
+  }
   // Ownership last: it never claims a file that was not already written.
-  if (!(await io.write(manifestPath, manifestText(names)))) {
+  if (!(await io.write(manifestPath, manifestText(names, pngs)))) {
     throw new Error('could not write the artifact manifest');
   }
 }

@@ -20,6 +20,7 @@ import {
 } from './kernel/kernel.ts';
 import { LazyKernel } from './kernel/lazy-kernel.ts';
 import { writeContract, type PathIO } from './contract.ts';
+import { figurePng } from './safe-svg.ts';
 import { DocumentView } from './document-view.ts';
 import { plainGrammarFor } from './plain-file.ts';
 import { delimiterFor } from './format/csv.ts';
@@ -930,6 +931,16 @@ const files = filesViaShell
     };
 
 const shellIO: PathIO = {
+  exists: async (path) => {
+    const reply = await askShell<StatResult>({ type: 'stat', path });
+    if (!reply || reply.error) throw new Error(`Could not check ${path}`);
+    return reply.modified !== null;
+  },
+  writePng: async (path, svg) => {
+    const png = new Uint8Array(await (await figurePng(svg)).arrayBuffer());
+    const reply = await askShell<ShellFile>({ type: 'write', path, png });
+    return !!reply && !reply.error;
+  },
   read: async (path) => {
     const reply = await askShell<ShellFile>({ type: 'read', path });
     return reply && !reply.error && typeof reply.text === 'string' ? reply.text : null;

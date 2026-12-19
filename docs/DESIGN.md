@@ -34,6 +34,7 @@ and makes pyrmd the computation half.
     values with no Plass in the loop.
   - `figs/<name>.svg` — referenced by relative path (Plass already polls
     referenced figures for changes).
+  - `figs/<name>.png` — a copy for viewing and reuse outside Knuth.
   - DECIDED: pyrmd does NOT emit `.typ` fragments. Code does its thing,
     Typst does its thing; the contract stays plain data so any consumer
     works. (Tables are the open casualty of this — see Open questions.)
@@ -182,6 +183,13 @@ and makes pyrmd the computation half.
     edit leaves the earlier cell's drawing intact. A missing or unusable
     SVG leaves the normal text result. Both kernels and `knuth run` share
     this behavior. The page uses the same sanitizer as for matplotlib.
+  - Each saved SVG gets a PNG with the same stem. The cell still references
+    only its SVG, so the notebook embeds one image. The engine uses
+    resvg-py from its own environment and the browser draws the sanitized
+    SVG on a canvas. Both fit the image inside 1,600 by 1,600 pixels and
+    reuse an existing PNG while the drawing is unchanged. The artifact
+    manifest lists PNGs separately in `pngs`. A matching SVG in an older
+    manifest gives Knuth no right to replace or remove a user's PNG.
   - DataFrames: session-only (viewer material; too big for the contract).
   - `values.json` is REGENERATED on each clean run, never appended — it
     mirrors the program namespace exactly; deleted variables disappear.

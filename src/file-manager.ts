@@ -21,7 +21,8 @@ import type {
   StatResult,
   WorkbookSheet,
 } from './kernel/kernel.ts';
-import { ARTIFACT_MANIFEST, isFigureName, manifestText, parseOwnedFigureNames } from './artifacts.ts';
+import { writeContract } from './contract.ts';
+import { figurePng } from './safe-svg.ts';
 import { findHeader, spliceHeader } from './header.ts';
 import { TEXT_EXTENSIONS } from './plain-file.ts';
 
@@ -1349,59 +1350,63 @@ export class FileManager {
     return best?.handle ?? null;
   }
 
-  /** Materialize the kernel's artifacts into the project folder:
-   *  values.json regenerated wholesale, figures into figs/<name>.svg. */
+  /** Browser folder handles use the same ownership rules as shell paths.
+   *  writeContract supplies only /<file> and /figs/<safe figure name>. */
   async writeArtifacts(values: Record<string, unknown>, figures: Record<string, string>) {
-    if (!this.dir) return;
+    const root = this.dir;
+    if (!root) return;
+    let figs: FileSystemDirectoryHandle | undefined;
+    const target = async (path: string) => {
+      if (!path.startsWith('/figs/')) return { dir: root, file: path.slice(1) };
+      figs ??= await root.getDirectoryHandle('figs', { create: true });
+      return { dir: figs, file: path.slice('/figs/'.length) };
+    };
+    const write = async (path: string, content: string | Blob) => {
+      const { dir, file } = await target(path);
+      await this.writeFile(dir, file, content);
+      return true;
+    };
     try {
-      const names = Object.keys(figures).sort();
-      const currentNames = new Set(names);
-      const collisionKeys = new Set<string>();
-      for (const name of names) {
-        const collisionKey = name.toLocaleLowerCase('en-US');
-        if (!isFigureName(name) || collisionKeys.has(collisionKey)) {
-          throw new Error(`unsafe or colliding figure artifact name: ${JSON.stringify(name)}`);
-        }
-        collisionKeys.add(collisionKey);
-      }
-      const previous = await this.readOwnedFigureNames(this.dir);
-
-      await this.writeFile(this.dir, 'values.json', JSON.stringify(values, null, 2) + '\n');
-      if (names.length > 0 || previous.size > 0) {
-        const figs = await this.dir.getDirectoryHandle('figs', { create: true });
-        for (const name of names) {
-          await this.writeFile(figs, `${name}.svg`, figures[name]);
-        }
-        for (const name of previous) {
-          if (currentNames.has(name)) continue;
+      await writeContract('', values, figures, {
+        read: async (path) => {
+          const { dir, file } = await target(path);
           try {
-            await figs.removeEntry(`${name}.svg`);
+            const handle = await dir.getFileHandle(file);
+            return await (await handle.getFile()).text();
           } catch (error) {
-            if ((error as DOMException)?.name !== 'NotFoundError') throw error;
+            if ((error as DOMException).name === 'NotFoundError') return null;
+            throw error;
           }
-        }
-      }
-      // Commit ownership last: it never claims a file that was not already
-      // written successfully, and pre-manifest SVGs are never inferred.
-      await this.writeFile(this.dir, ARTIFACT_MANIFEST, manifestText(names));
+        },
+        exists: async (path) => {
+          const { dir, file } = await target(path);
+          try {
+            await dir.getFileHandle(file);
+            return true;
+          } catch (error) {
+            if ((error as DOMException).name === 'NotFoundError') return false;
+            throw error;
+          }
+        },
+        write,
+        writePng: async (path, svg) => write(path, await figurePng(svg)),
+        remove: async (path) => {
+          const { dir, file } = await target(path);
+          try {
+            await dir.removeEntry(file);
+          } catch (error) {
+            if ((error as DOMException).name !== 'NotFoundError') throw error;
+          }
+          return true;
+        },
+      });
     } catch (e) {
       console.warn('Contract write failed', e);
       this.hooks.message('Could not write to the project folder');
     }
   }
 
-  private async readOwnedFigureNames(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
-    try {
-      const handle = await dir.getFileHandle(ARTIFACT_MANIFEST);
-      return parseOwnedFigureNames(await (await handle.getFile()).text());
-    } catch {
-      // Migration and malformed-manifest behavior is intentionally safe:
-      // without a trustworthy record, Knuth owns nothing and deletes nothing.
-      return new Set();
-    }
-  }
-
-  private async writeFile(dir: FileSystemDirectoryHandle, name: string, text: string) {
+  private async writeFile(dir: FileSystemDirectoryHandle, name: string, text: string | Blob) {
     const handle = await dir.getFileHandle(name, { create: true });
     const writable = await handle.createWritable();
     await writable.write(text);

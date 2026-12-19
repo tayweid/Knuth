@@ -76,6 +76,7 @@ export interface ShellMessage {
   inline?: Box;
   path?: string;
   text?: string;
+  png?: Uint8Array;
   name?: string;
   python?: string;
   state?: string;

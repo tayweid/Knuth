@@ -39,6 +39,8 @@ dependencies = [
     # Excel workbooks open as a read-only grid (workbook.py). Pure Python,
     # with et-xmlfile its one dependency.
     "openpyxl>=3.1",
+    # PNG companions are rendered by Knuth, outside document environments.
+    "resvg-py>=0.5.0",
 ]
 
 [project.urls]

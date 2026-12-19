@@ -64,38 +64,54 @@ def figure_refs(lines):
     return refs
 
 
-def figure_path(name):
+def figure_path(name, extension="svg"):
     if not is_figure_name(name):
         raise ValueError(f"unsafe figure artifact name: {name!r}")
-    return f"figs/{name}.svg"
+    if extension not in ("svg", "png"):
+        raise ValueError(f"unsupported figure format: {extension!r}")
+    return f"figs/{name}.{extension}"
 
 
-def manifest_text(names):
+def manifest_text(names, pngs=()):
     paths = sorted(figure_path(name) for name in names)
+    manifest = {"version": MANIFEST_VERSION, "figures": paths}
+    if pngs:
+        manifest["pngs"] = sorted(figure_path(name, "png") for name in pngs)
     return json.dumps(
-        {"version": MANIFEST_VERSION, "figures": paths},
+        manifest,
         indent=2,
         ensure_ascii=False,
     ) + "\n"
 
 
-def owned_figure_names(raw):
-    """Parse only safe current-format paths; malformed manifests own nothing."""
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError):
-        return set()
-    if not isinstance(data, dict) or data.get("version") != MANIFEST_VERSION:
-        return set()
-    paths = data.get("figures")
+def _manifest_names(paths, extension):
     if not isinstance(paths, list):
-        return set()
+        raise ValueError("invalid figure list")
     names = set()
     for path in paths:
-        if not isinstance(path, str) or not path.startswith("figs/") or not path.endswith(".svg"):
-            return set()
-        name = path[len("figs/") : -len(".svg")]
-        if not is_figure_name(name) or figure_path(name) != path:
-            return set()
+        if not isinstance(path, str):
+            raise ValueError("invalid figure path")
+        name = path.removeprefix("figs/").removesuffix("." + extension)
+        if path != figure_path(name, extension):
+            raise ValueError("invalid figure path")
         names.add(name)
     return names
+
+
+def owned_figures(raw):
+    """Return the two sets separately. An old SVG never implies ownership
+    of a PNG with the same stem."""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and data.get("version") == MANIFEST_VERSION:
+            names = _manifest_names(data.get("figures"), "svg")
+            companions = _manifest_names(data.get("pngs", []), "png")
+            if companions <= names:
+                return names, companions
+    except (TypeError, ValueError):
+        pass
+    return set(), set()
+
+
+def owned_figure_names(raw):
+    return owned_figures(raw)[0]

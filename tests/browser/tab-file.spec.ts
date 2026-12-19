@@ -73,6 +73,37 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('an attached folder gets a matching PNG and SVG, then removes both together', async ({ page }) => {
+  await page.goto('/');
+  const saved = await page.evaluate(async () => {
+    const { FileManager } = await import('/src/file-manager.ts');
+    const root = await navigator.storage.getDirectory();
+    (window as unknown as { __write: string }).__write = 'granted';
+    const manager = new FileManager({ message: (text: string) => { throw new Error(text); } });
+    manager.dir = root;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">' +
+      '<rect width="40" height="40" fill="red"/></svg>';
+    await manager.writeArtifacts({}, { chart: svg });
+    const dir = await root.getDirectoryHandle('figs');
+    const source = await (await dir.getFileHandle('chart.svg')).getFile();
+    const file = await (await dir.getFileHandle('chart.png')).getFile();
+    const image = await createImageBitmap(file);
+    const ctx = new OffscreenCanvas(2, 1).getContext('2d')!;
+    ctx.drawImage(image, 0, 0, 2, 1);
+    const result = {
+      svg: await source.text() === svg,
+      size: [image.width, image.height],
+      pixels: [...ctx.getImageData(0, 0, 2, 1).data],
+    };
+    image.close();
+    await manager.writeArtifacts({}, {});
+    const remaining = [];
+    for await (const entry of dir.values()) remaining.push(entry.name);
+    return { ...result, remaining };
+  });
+  expect(saved).toEqual({ svg: true, size: [1600, 800], pixels: [255, 0, 0, 255, 0, 0, 0, 0], remaining: [] });
+});
+
 async function launch(page: Page, name: string, text: string) {
   await page.goto('/');
   await expect(page.locator('#kernel-status')).toHaveText('Python');

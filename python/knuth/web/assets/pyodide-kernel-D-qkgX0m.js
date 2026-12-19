@@ -1,4 +1,4 @@
-import{i as e,k as t}from"./index-uYWfsJan.js";var n=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function r(e){let t=[];for(let r of e.split(`
+import{i as e,k as t}from"./index-BIGq8f8T.js";var n=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function r(e){let t=[];for(let r of e.split(`
 `)){let e=n.exec(r);if(e)for(let n of e[1].split(/\s+/))n&&!n.startsWith(`-`)&&!t.includes(n)&&t.push(n)}return t}var i=`from .session import Session
 
 __all__ = ["Session"]
@@ -68,41 +68,57 @@ def figure_refs(lines):
     return refs
 
 
-def figure_path(name):
+def figure_path(name, extension="svg"):
     if not is_figure_name(name):
         raise ValueError(f"unsafe figure artifact name: {name!r}")
-    return f"figs/{name}.svg"
+    if extension not in ("svg", "png"):
+        raise ValueError(f"unsupported figure format: {extension!r}")
+    return f"figs/{name}.{extension}"
 
 
-def manifest_text(names):
+def manifest_text(names, pngs=()):
     paths = sorted(figure_path(name) for name in names)
+    manifest = {"version": MANIFEST_VERSION, "figures": paths}
+    if pngs:
+        manifest["pngs"] = sorted(figure_path(name, "png") for name in pngs)
     return json.dumps(
-        {"version": MANIFEST_VERSION, "figures": paths},
+        manifest,
         indent=2,
         ensure_ascii=False,
     ) + "\\n"
 
 
-def owned_figure_names(raw):
-    """Parse only safe current-format paths; malformed manifests own nothing."""
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError):
-        return set()
-    if not isinstance(data, dict) or data.get("version") != MANIFEST_VERSION:
-        return set()
-    paths = data.get("figures")
+def _manifest_names(paths, extension):
     if not isinstance(paths, list):
-        return set()
+        raise ValueError("invalid figure list")
     names = set()
     for path in paths:
-        if not isinstance(path, str) or not path.startswith("figs/") or not path.endswith(".svg"):
-            return set()
-        name = path[len("figs/") : -len(".svg")]
-        if not is_figure_name(name) or figure_path(name) != path:
-            return set()
+        if not isinstance(path, str):
+            raise ValueError("invalid figure path")
+        name = path.removeprefix("figs/").removesuffix("." + extension)
+        if path != figure_path(name, extension):
+            raise ValueError("invalid figure path")
         names.add(name)
     return names
+
+
+def owned_figures(raw):
+    """Return the two sets separately. An old SVG never implies ownership
+    of a PNG with the same stem."""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and data.get("version") == MANIFEST_VERSION:
+            names = _manifest_names(data.get("figures"), "svg")
+            companions = _manifest_names(data.get("pngs", []), "png")
+            if companions <= names:
+                return names, companions
+    except (TypeError, ValueError):
+        pass
+    return set(), set()
+
+
+def owned_figure_names(raw):
+    return owned_figures(raw)[0]
 `,o=`"""Code completion against the live session: what fits at the cursor.
 
 Jedi when it is importable — what IPython, Jupyter and Spyder use; it reads
@@ -200,7 +216,7 @@ def _kind(value):
     if callable(value):
         return "function"
     return "instance"
-`,s=`"""Writing the folder contract: values.json, figs/<name>.svg, and the
+`,s=`"""Writing the folder contract: values.json, paired SVG and PNG files, and the
 ownership manifest, atomically and in one place.
 
 Two producers share this: \`knuth run\` (runner.py) regenerates the contract
@@ -219,10 +235,10 @@ import stat
 import tempfile
 from pathlib import Path
 
-from .artifacts import MANIFEST_NAME, figure_path, manifest_text, owned_figure_names
+from .artifacts import MANIFEST_NAME, figure_path, manifest_text, owned_figures
 
 
-def stage_text(path, text):
+def stage_file(path, content):
     """Flush complete bytes beside their destination without changing it."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -231,8 +247,8 @@ def stage_text(path, text):
     )
     temporary = Path(temporary)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
-            stream.write(text)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
             stream.flush()
             os.fsync(stream.fileno())
         if path.exists():
@@ -244,7 +260,7 @@ def stage_text(path, text):
 
 
 def atomic_write(path, text):
-    temporary = stage_text(path, text)
+    temporary = stage_file(path, text)
     try:
         os.replace(temporary, path)
     finally:
@@ -263,21 +279,34 @@ def write_contract(root, values, figures, extra=()):
     root = Path(root)
     manifest_path = root / MANIFEST_NAME
     try:
-        previous = owned_figure_names(manifest_path.read_text(encoding="utf-8"))
-    except OSError:
-        previous = set()
+        previous, previous_pngs = owned_figures(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError):
+        previous, previous_pngs = set(), set()
 
     current = set(figures)
-    staged = [(stage_text(path, text), Path(path)) for path, text in extra]
+    pngs = set()
+    staged = [(stage_file(path, text), Path(path)) for path, text in extra]
     try:
         staged.append((
-            stage_text(root / "values.json", json.dumps(values, indent=2) + "\\n"),
+            stage_file(root / "values.json", json.dumps(values, indent=2) + "\\n"),
             root / "values.json",
         ))
         for name in sorted(current):
             destination = root / figure_path(name)
-            staged.append((stage_text(destination, figures[name]), destination))
-        staged_manifest = stage_text(manifest_path, manifest_text(current))
+            staged.append((stage_file(destination, figures[name]), destination))
+            png = destination.with_suffix(".png")
+            if name not in previous_pngs and os.path.lexists(png):
+                continue  # A hand-saved PNG can predate this feature.
+            pngs.add(name)
+            # Most runs leave earlier drawings alone. Reuse their PNGs
+            # across engines, which can antialias the same SVG differently.
+            if name in previous_pngs and png.is_file() and destination.is_file():
+                if destination.read_bytes() == figures[name].encode("utf-8"):
+                    continue
+            from .png import figure_png
+
+            staged.append((stage_file(png, figure_png(figures[name])), png))
+        staged_manifest = stage_file(manifest_path, manifest_text(current, pngs))
     except BaseException:
         for temporary, _ in staged:
             temporary.unlink(missing_ok=True)
@@ -288,7 +317,9 @@ def write_contract(root, values, figures, extra=()):
             os.replace(temporary, destination)
         for name in previous - current:
             (root / figure_path(name)).unlink(missing_ok=True)
-        # Last means this record never claims ownership of an SVG that was
+        for name in previous_pngs - pngs:
+            (root / figure_path(name)).with_suffix(".png").unlink(missing_ok=True)
+        # Last means this record never claims ownership of a file that was
         # not already written successfully in this generation.
         os.replace(staged_manifest, manifest_path)
     finally:
@@ -743,6 +774,9 @@ def kernel_environ(environment=None):
     existing = environ.get("PYTHONPATH")
     environ["PYTHONPATH"] = path if not existing else path + os.pathsep + existing
     environ[DOCUMENT_VAR] = environment.document
+    # The PNG renderer belongs to the engine, even for a document with
+    # no packages installed. No engine site-packages on the cell's path.
+    environ["KNUTH_ENGINE_PYTHON"] = sys.executable
     uv = find_uv()
     if uv:
         environ[UV_VAR] = uv

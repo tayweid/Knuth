@@ -8,6 +8,7 @@ import venv
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 import knuth.contract as contract
 import knuth.runner as runner
@@ -55,6 +56,8 @@ def test_svg_expression_writes_a_stable_figure_receipt(tmp_path):
         assert run_file(document) == 0
         assert document.read_text() == source + f"#-> circle\n#-> {ref}\n"
         assert (tmp_path / ref).read_text() == svg
+        with Image.open((tmp_path / ref).with_suffix(".png")) as png:
+            assert png.format == "PNG" and png.getbbox()
 
 
 def test_crlf_documents_are_canonicalized_to_lf(tmp_path):
@@ -428,6 +431,9 @@ def test_run_moves_into_an_environment_on_its_own_python_build(
     doc_path = tmp_path / "analysis.py"
     doc_path.write_text(
         "# /// script\n# dependencies = []\n# ///\n\n# %%\nimport sys\nprefix = sys.prefix\n"
+        "class Shape:\n"
+        "    def _repr_svg_(self): return '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\"><circle r=\"5\"/></svg>'\n"
+        "Shape()\n"
     )
     monkeypatch.setattr(
         runner.env,
@@ -439,6 +445,9 @@ def test_run_moves_into_an_environment_on_its_own_python_build(
     assert "running in its own environment" in lines[0], lines
     prefix = json.loads((tmp_path / "values.json").read_text())["prefix"]
     assert os.path.samefile(prefix, folder), prefix
+    (png,) = (tmp_path / "figs").glob("*.png")
+    with Image.open(png) as image:
+        assert image.size == (1600, 800) and image.getbbox()
 
 
 @pytest.mark.parametrize("own_environment", [False, True], ids=["here", "own-environment"])
@@ -511,10 +520,17 @@ def test_an_unnamed_figure_is_a_file_named_for_its_drawing(tmp_path):
     svg = (tmp_path / refs[0]).read_text()
     assert refs[0] == "figs/fig-" + hashlib.sha256(svg.encode()).hexdigest()[:8] + ".svg"
     assert owned_figure_names((tmp_path / MANIFEST_NAME).read_text()) == {"named", refs[0][5:-4]}
+    unnamed_png = (tmp_path / refs[0]).with_suffix(".png")
+    data = unnamed_png.read_bytes()
+    assert set((tmp_path / "figs").glob("*.png")) == {unnamed_png, tmp_path / "figs/named.png"}
+    with Image.open(unnamed_png) as image:
+        assert image.format == "PNG" and max(image.size) == 1600
+        assert image.convert("RGB").getextrema()[0][0] < 100
 
     # The same drawing is the same name and the same bytes.
     assert run_file(document, echo=lambda _line: None) == 0
     assert document.read_text() == text and (tmp_path / refs[0]).read_text() == svg
+    assert unnamed_png.read_bytes() == data
 
     # Another drawing is another name, and the old file goes.
     document.write_text(document.read_text().replace("[1, 2, 3]", "[3, 2, 1]"))
@@ -522,6 +538,7 @@ def test_an_unnamed_figure_is_a_file_named_for_its_drawing(tmp_path):
     new = re.findall(r"^#-> (figs/fig-[0-9a-f]{8}\.svg)$", document.read_text(), re.M)
     assert len(new) == 1 and new != refs
     assert (tmp_path / new[0]).exists() and not (tmp_path / refs[0]).exists()
+    assert not unnamed_png.exists() and (tmp_path / new[0]).with_suffix(".png").exists()
     assert (tmp_path / "figs" / "named.svg").exists()
 
 

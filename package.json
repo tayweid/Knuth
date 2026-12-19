@@ -6,6 +6,7 @@
   "type": "module",
   "description": "Computation workbench of the Claerbout suite: .py cell documents with a live session, auto-persisted values and figures",
   "scripts": {
+    "postinstall": "node scripts/prepare-shell.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:engine": "npm run build && node scripts/stage-web.mjs",

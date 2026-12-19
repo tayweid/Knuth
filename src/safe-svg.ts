@@ -72,3 +72,28 @@ export function clearSafeSvgImages(root: ParentNode): void {
   }
   root.replaceChildren();
 }
+
+/** Rasterize the same inert image the cell shows. Fit the longer side
+ *  to 1600 pixels, matching the engine's png.py. */
+export async function figurePng(svg: string): Promise<Blob> {
+  const image = createSafeSvgImage(svg);
+  if (!image) throw new Error('Invalid SVG figure');
+  try {
+    await image.decode();
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    if (!width || !height) throw new Error('Empty SVG figure');
+    const scale = 1600 / Math.max(width, height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not create PNG canvas');
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Could not encode PNG')), 'image/png'),
+    );
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}

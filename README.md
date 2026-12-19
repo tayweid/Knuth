@@ -108,15 +108,18 @@ When a code cell runs, Knuth writes what it named into the document's
 folder:
 
 - Numbers, strings, lists and dicts go into `values.json`.
-- A matplotlib figure goes to `figs/` under its name:
-  `growth, ax = plt.subplots()` makes `figs/growth.svg`.
-- A figure you did not name (a bare `plt.plot(...)`) goes there too, named
-  for its drawing: `figs/fig-3a9c1e07.svg`, the same name while the plot
-  is the same. Name a figure when something else needs to find it.
-- If an object supplies a notebook drawing through `_repr_svg_()`, leave
-  it as the last expression in a cell. Knuth shows the drawing and saves
-  it under the same kind of `figs/fig-….svg` name. If the object returns
-  `None`, Knuth shows its usual text representation.
+- Knuth saves each figure as SVG and PNG in `figs/`. For example,
+  `growth, ax = plt.subplots()` makes `growth.svg` and `growth.png`.
+- A bare `plt.plot(...)` gets a name based on the drawing, such as
+  `fig-3a9c1e07.svg` and `fig-3a9c1e07.png`.
+- Leave a manims object or another object with `_repr_svg_()` as the
+  last expression in a cell. Knuth shows the drawing and saves both
+  formats under a name based on the drawing. If the method returns
+  `None`, Knuth shows the usual text representation.
+
+The notebook uses the SVG. The PNG is 1,600 pixels on its longer side
+and ready to use elsewhere. Rerun existing cells to get PNGs. Knuth
+leaves a matching PNG alone if it has no record of creating it.
 
 Underscore names and scratch cells are left out. A paper in Typst or Plass
 reads these files directly, so the whole build is one line, with neither

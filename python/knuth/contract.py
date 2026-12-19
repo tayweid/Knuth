@@ -1,4 +1,4 @@
-"""Writing the folder contract: values.json, figs/<name>.svg, and the
+"""Writing the folder contract: values.json, paired SVG and PNG files, and the
 ownership manifest, atomically and in one place.
 
 Two producers share this: `knuth run` (runner.py) regenerates the contract
@@ -17,10 +17,10 @@ import stat
 import tempfile
 from pathlib import Path
 
-from .artifacts import MANIFEST_NAME, figure_path, manifest_text, owned_figure_names
+from .artifacts import MANIFEST_NAME, figure_path, manifest_text, owned_figures
 
 
-def stage_text(path, text):
+def stage_file(path, content):
     """Flush complete bytes beside their destination without changing it."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,8 +29,8 @@ def stage_text(path, text):
     )
     temporary = Path(temporary)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
-            stream.write(text)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
             stream.flush()
             os.fsync(stream.fileno())
         if path.exists():
@@ -42,7 +42,7 @@ def stage_text(path, text):
 
 
 def atomic_write(path, text):
-    temporary = stage_text(path, text)
+    temporary = stage_file(path, text)
     try:
         os.replace(temporary, path)
     finally:
@@ -61,21 +61,34 @@ def write_contract(root, values, figures, extra=()):
     root = Path(root)
     manifest_path = root / MANIFEST_NAME
     try:
-        previous = owned_figure_names(manifest_path.read_text(encoding="utf-8"))
-    except OSError:
-        previous = set()
+        previous, previous_pngs = owned_figures(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError):
+        previous, previous_pngs = set(), set()
 
     current = set(figures)
-    staged = [(stage_text(path, text), Path(path)) for path, text in extra]
+    pngs = set()
+    staged = [(stage_file(path, text), Path(path)) for path, text in extra]
     try:
         staged.append((
-            stage_text(root / "values.json", json.dumps(values, indent=2) + "\n"),
+            stage_file(root / "values.json", json.dumps(values, indent=2) + "\n"),
             root / "values.json",
         ))
         for name in sorted(current):
             destination = root / figure_path(name)
-            staged.append((stage_text(destination, figures[name]), destination))
-        staged_manifest = stage_text(manifest_path, manifest_text(current))
+            staged.append((stage_file(destination, figures[name]), destination))
+            png = destination.with_suffix(".png")
+            if name not in previous_pngs and os.path.lexists(png):
+                continue  # A hand-saved PNG can predate this feature.
+            pngs.add(name)
+            # Most runs leave earlier drawings alone. Reuse their PNGs
+            # across engines, which can antialias the same SVG differently.
+            if name in previous_pngs and png.is_file() and destination.is_file():
+                if destination.read_bytes() == figures[name].encode("utf-8"):
+                    continue
+            from .png import figure_png
+
+            staged.append((stage_file(png, figure_png(figures[name])), png))
+        staged_manifest = stage_file(manifest_path, manifest_text(current, pngs))
     except BaseException:
         for temporary, _ in staged:
             temporary.unlink(missing_ok=True)
@@ -86,7 +99,9 @@ def write_contract(root, values, figures, extra=()):
             os.replace(temporary, destination)
         for name in previous - current:
             (root / figure_path(name)).unlink(missing_ok=True)
-        # Last means this record never claims ownership of an SVG that was
+        for name in previous_pngs - pngs:
+            (root / figure_path(name)).with_suffix(".png").unlink(missing_ok=True)
+        # Last means this record never claims ownership of a file that was
         # not already written successfully in this generation.
         os.replace(staged_manifest, manifest_path)
     finally:

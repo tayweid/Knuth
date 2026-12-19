@@ -4,3 +4,4 @@
 # propose the latest here; decline it, this pin is the floor on purpose.
 websockets==14.0
 openpyxl==3.1.0
+resvg-py==0.5.0

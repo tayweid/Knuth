@@ -89,6 +89,14 @@ session's scratch environment stands in (ENVIRONMENT.md). Renaming
 `knuth import` still makes a `.py` beside a notebook for whoever wants to
 leave notebooks behind.
 
+**PNG files alongside SVGs (2026-12-19).** In Pyodide mode the page sends
+the PNG bytes to the shell. Claerbout 0.2.23 takes text only, so Knuth's
+`postinstall` runs `scripts/prepare-shell.mjs` on the installed package.
+It accepts PNG bytes on the existing staged write path for `.png` files.
+The checkout launcher uses that package if the sibling shell lacks PNG
+writes. Retire the patch and the launcher check when the pinned shell
+supports `write {path, png}`.
+
 DECIDED: **File I/O moves to the engine.** The page no longer holds browser
 file handles when it has a path: open, save, rename, change-polling and the
 folder contract go over the kernel socket by absolute path, and the kernel
