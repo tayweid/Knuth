@@ -113,6 +113,10 @@ folder:
 - A figure you did not name (a bare `plt.plot(...)`) goes there too, named
   for its drawing: `figs/fig-3a9c1e07.svg`, the same name while the plot
   is the same. Name a figure when something else needs to find it.
+- If an object supplies a notebook drawing through `_repr_svg_()`, leave
+  it as the last expression in a cell. Knuth shows the drawing and saves
+  it under the same kind of `figs/fig-….svg` name. If the object returns
+  `None`, Knuth shows its usual text representation.
 
 Underscore names and scratch cells are left out. A paper in Typst or Plass
 reads these files directly, so the whole build is one line, with neither

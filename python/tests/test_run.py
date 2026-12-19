@@ -11,7 +11,7 @@ import pytest
 
 import knuth.contract as contract
 import knuth.runner as runner
-from knuth.artifacts import MANIFEST_NAME, owned_figure_names
+from knuth.artifacts import MANIFEST_NAME, owned_figure_names, unnamed_figure_name
 from knuth.percent import (
     Cell,
     Document,
@@ -38,6 +38,23 @@ def test_corpus_parity():
     for text in ["", "\n", "x = 1", "# %%"]:
         assert serialize_document(parse_document(text)) == text, repr(text)
     print(f"percent port: round-trip parity on {len(files)} corpus files")
+
+
+def test_svg_expression_writes_a_stable_figure_receipt(tmp_path):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>'
+    document = tmp_path / "drawing.py"
+    source = (
+        "# %%\nclass Drawing:\n"
+        f"    def _repr_svg_(self): return {svg!r}\n"
+        "    def __repr__(self): raise AssertionError()\n"
+        "# %%\nprint('circle')\nDrawing()\n"
+    )
+    document.write_text(source)
+    ref = f"figs/{unnamed_figure_name(svg)}.svg"
+    for _ in range(2):
+        assert run_file(document) == 0
+        assert document.read_text() == source + f"#-> circle\n#-> {ref}\n"
+        assert (tmp_path / ref).read_text() == svg
 
 
 def test_crlf_documents_are_canonicalized_to_lf(tmp_path):

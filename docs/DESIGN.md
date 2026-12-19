@@ -159,7 +159,7 @@ and makes pyrmd the computation half.
     one convention that keeps values.json from filling with loop temps).
   - Scalars / small serializables (int, float, str, bool, small
     lists/dicts) → mirrored to `values.json`.
-  - A figure object assigned to a name → `figs/<name>.svg`, rewritten on
+  - A matplotlib figure assigned to a name → `figs/<name>.svg`, rewritten on
     each run (byte-identical while the drawing is unchanged).
   - A figure no name holds (a bare `plt.plot(...)`) →
     `figs/fig-<hash>.svg`, the hash being the first eight hex digits of
@@ -176,6 +176,12 @@ and makes pyrmd the computation half.
     and not saved. A reopened document shows them again, and a notebook's
     save embeds them (APP.md). A different matplotlib can draw the same
     plot in different bytes, which renames it once.
+  - A cell's last expression can supply a drawing through `_repr_svg_()`.
+    Knuth calls it once and saves the SVG like an unnamed figure, even if
+    the object has a variable name. Displaying the same object after an
+    edit leaves the earlier cell's drawing intact. A missing or unusable
+    SVG leaves the normal text result. Both kernels and `knuth run` share
+    this behavior. The page uses the same sanitizer as for matplotlib.
   - DataFrames: session-only (viewer material; too big for the contract).
   - `values.json` is REGENERATED on each clean run, never appended — it
     mirrors the program namespace exactly; deleted variables disappear.

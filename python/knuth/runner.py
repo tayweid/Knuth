@@ -37,7 +37,7 @@ from .percent import (
     set_output,
     set_scratch_code,
 )
-from .session import Session, open_figures
+from .session import Session
 
 # Stored-output cap — the same policy as the app (DESIGN.md).
 MAX_OUTPUT_LINES = 40
@@ -144,7 +144,7 @@ def run_file(file, echo=print):
             text = buf.getvalue()
             # As in the app: the cell's figures are closed with it, and the
             # ones no variable holds are kept under their drawing's name.
-            figures = open_figures()
+            figures = session.cell_figures()
             drawn = session.record_drawn(figures) if ok and cell is not None else []
             if payload is not None:
                 if text and not text.endswith("\n"):

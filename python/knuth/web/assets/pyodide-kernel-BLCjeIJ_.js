@@ -1,4 +1,4 @@
-import{i as e,k as t}from"./index-BvUk15Oo.js";var n=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function r(e){let t=[];for(let r of e.split(`
+import{i as e,k as t}from"./index-uYWfsJan.js";var n=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function r(e){let t=[];for(let r of e.split(`
 `)){let e=n.exec(r);if(e)for(let n of e[1].split(/\s+/))n&&!n.startsWith(`-`)&&!t.includes(n)&&t.push(n)}return t}var i=`from .session import Session
 
 __all__ = ["Session"]
@@ -1709,6 +1709,7 @@ import traceback
 import types
 
 from .artifacts import is_safe_figure_name, unnamed_figure_name
+from .limits import MAX_FIGURE_BYTES
 
 # values.json size guard: a "small serializable" stops being small here.
 MAX_VALUE_JSON = 10_000
@@ -1837,6 +1838,28 @@ def capture_open_figures(max_figures=None):
     return [svg for _, svg in open_figures(max_figures)]
 
 
+def _svg_repr(value):
+    """Try the notebook SVG hook once. A broken or declined display must
+    still leave the cell its normal text result. The page sanitizes SVGs
+    before showing them, just as it does for matplotlib."""
+    try:
+        render = getattr(value, "_repr_svg_", None)
+        if not callable(render):
+            return None
+        svg = render()
+        if not isinstance(svg, str) or len(svg) > MAX_FIGURE_BYTES:
+            return None
+        if len(svg.encode("utf-8")) > MAX_FIGURE_BYTES:
+            return None
+        from xml.etree.ElementTree import fromstring
+
+        if fromstring(svg).tag in ("svg", "{http://www.w3.org/2000/svg}svg"):
+            return svg
+    except Exception:
+        pass
+    return None
+
+
 def _is_figure(value):
     t = type(value)
     return t.__name__ == "Figure" and t.__module__.startswith("matplotlib")
@@ -1864,7 +1887,7 @@ def _owning_figure(value):
 
 
 def _figure_svg(fig):
-    """The figure as SVG. Every figure Knuth shows or saves is rendered
+    """The figure as SVG. Every matplotlib figure Knuth shows or saves is rendered
     here: under a cell, in the viewer, figs/<name>.svg, an export, in both
     engines.
 
@@ -1900,6 +1923,7 @@ class Session:
         # figure receipts know which cell touched which figure, and what
         # the run's done event reports as bound.
         self.last_assigned = []
+        self.last_svg = None
         # Figures program cells drew that no variable holds, by the name
         # their drawing gives them ({name: svg}; record_drawn), and those a
         # contract write found no cell pointing to (artifacts).
@@ -1910,8 +1934,18 @@ class Session:
         self.namespace = {"__name__": "__main__"}
         self.scratch_names = set()
         self.last_assigned = []
+        self.last_svg = None
         self.drawn = {}
         self.unreferenced = set()
+
+    def cell_figures(self, max_figures=None):
+        """Collect pyplot figures and the final expression's drawing.
+        The latter is a snapshot, with no live matplotlib figure to name."""
+        figures = open_figures(max_figures)
+        if self.last_svg is not None:
+            figures.append((None, self.last_svg))
+            self.last_svg = None
+        return figures
 
     def record_drawn(self, figures):
         """Keep the figures among [(figure, svg)] that no variable holds,
@@ -1933,8 +1967,9 @@ class Session:
 
     def run(self, code, scratch=False):
         """Execute a cell. Returns (ok, payload): payload is the repr of the
-        last expression (None if the cell ends in a statement or None) on
-        success, the formatted traceback on failure."""
+        last expression (None for statements, None or an SVG collected by
+        cell_figures) on success, the formatted traceback on failure."""
+        self.last_svg = None
         try:
             tree = ast.parse(code, "<cell>")
         except SyntaxError as e:
@@ -1959,6 +1994,9 @@ class Session:
                 value = eval(compile(last, "<cell>", "eval"), self.namespace)
                 self.namespace["_"] = value
                 if value is not None:
+                    self.last_svg = _svg_repr(value)
+                    if self.last_svg is not None:
+                        return True, None
                     return True, repr(value)
             return True, None
         except BaseException as e:  # keep the session alive through exit()/interrupt
@@ -2227,7 +2265,7 @@ from .limits import (
 from . import env
 from .contract import write_contract
 from .artifacts import is_unnamed_figure_name
-from .session import Session, open_figures
+from .session import Session
 
 
 class OutputLimitExceeded(RuntimeError):
@@ -2353,7 +2391,7 @@ def handle_request(msg, session, state, emit):
             # the last run (the page's "Install with uv", ENVIRONMENT.md).
             importlib.invalidate_caches()
         ok, payload = session.run(msg["code"], scratch=bool(msg.get("scratch")))
-        figures = open_figures(MAX_FIGURES_PER_RUN)
+        figures = session.cell_figures(MAX_FIGURES_PER_RUN)
         named = [] if msg.get("scratch") else session.figure_receipts(
             session.last_assigned
         )

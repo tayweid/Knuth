@@ -15,6 +15,7 @@ import websockets
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from knuth import kernel as kernel_module
+from knuth.artifacts import unnamed_figure_name
 from knuth.doctor import _engine_status
 from knuth.limits import MAX_INBOUND_MESSAGE_BYTES
 from knuth.session import Session
@@ -129,6 +130,76 @@ def _run_in_process(session, run_id, code, scratch=False):
         events.append,
     )
     return events
+
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>π</text></svg>'
+DRAWING = f"""
+class Drawing:
+    calls = 0
+    def _repr_svg_(self):
+        self.calls += 1
+        return {SVG!r}
+    def __repr__(self):
+        return "plain text"
+"""
+
+
+def test_last_expression_svg_is_a_snapshot():
+    s = Session()
+    assert _run_in_process(s, 1, DRAWING + "d = Drawing()")[-1]["result"] is None
+    assert s.namespace["d"].calls == 0
+    figures, done = _run_in_process(s, 2, "d")
+    name = unnamed_figure_name(SVG)
+    assert figures == {"type": "figures", "id": 2, "svgs": [SVG], "named": [], "drawn": [name]}
+    assert done["result"] is None
+    assert s.namespace["_"] is s.namespace["d"]
+    assert s.figure(name)["svg"] == SVG
+    assert s.artifacts()[1] == {name: SVG}
+    assert s.namespace["d"].calls == 1
+    for code in ("x = 1", "1 / 0", "bad syntax", "None"):
+        assert not any(e["type"] == "figures" for e in _run_in_process(s, 3, code))
+
+
+@pytest.mark.parametrize("body", [
+    "return None", "raise ValueError()", "return 1", "return ''",
+    "return '<div/>'", "return '<svg>'", "return '<svg>\\ud800</svg>'",
+])
+def test_unusable_svg_falls_back_to_repr(body):
+    code = DRAWING.replace(f"return {SVG!r}", body) + "Drawing()"
+    (done,) = _run_in_process(Session(), 1, code)
+    assert done["result"] == "plain text"
+
+
+def test_scratch_svg_is_only_displayed():
+    s = Session()
+    figures, done = _run_in_process(s, 1, DRAWING + "Drawing()", scratch=True)
+    assert figures["svgs"] == [SVG] and figures["drawn"] == []
+    assert done["result"] is None and s.artifacts() == ({}, {})
+
+
+def test_svg_shares_matplotlib_display_limits(monkeypatch):
+    s = Session()
+    code = DRAWING + "import matplotlib.pyplot as plt\nfig = plt.figure()\nDrawing()"
+    figures, done = _run_in_process(s, 1, code)
+    assert len(figures["svgs"]) == 2 and figures["svgs"][-1] == SVG
+    assert figures["named"] == ["fig"] and figures["drawn"] == [unnamed_figure_name(SVG)]
+    assert done["result"] is None
+    monkeypatch.setattr(kernel_module, "MAX_FIGURES_PER_RUN", 1)
+    warning, figures, done = _run_in_process(Session(), 2, code)
+    assert "omitted 1" in warning["text"]
+    assert len(figures["svgs"]) == 1 and figures["drawn"] == []
+    # UTF-8 bytes count toward the run total, including the two bytes for π.
+    monkeypatch.setattr(kernel_module, "MAX_FIGURE_BYTES_PER_RUN", len(SVG))
+    s = Session()
+    warning, done = _run_in_process(s, 3, DRAWING + "Drawing()")
+    assert "omitted 1" in warning["text"] and not s.artifacts()[1]
+
+
+def test_oversized_svg_skips_xml_parsing_and_uses_repr(monkeypatch):
+    monkeypatch.setattr("knuth.session.MAX_FIGURE_BYTES", len(SVG))
+    s = Session()
+    (done,) = _run_in_process(s, 1, DRAWING + "Drawing()")
+    assert done["result"] == "plain text" and not s.artifacts()[1]
 
 
 def test_done_carries_what_the_run_bound(monkeypatch):

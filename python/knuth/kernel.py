@@ -47,7 +47,7 @@ from .limits import (
 from . import env
 from .contract import write_contract
 from .artifacts import is_unnamed_figure_name
-from .session import Session, open_figures
+from .session import Session
 
 
 class OutputLimitExceeded(RuntimeError):
@@ -173,7 +173,7 @@ def handle_request(msg, session, state, emit):
             # the last run (the page's "Install with uv", ENVIRONMENT.md).
             importlib.invalidate_caches()
         ok, payload = session.run(msg["code"], scratch=bool(msg.get("scratch")))
-        figures = open_figures(MAX_FIGURES_PER_RUN)
+        figures = session.cell_figures(MAX_FIGURES_PER_RUN)
         named = [] if msg.get("scratch") else session.figure_receipts(
             session.last_assigned
         )
