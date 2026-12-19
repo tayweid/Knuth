@@ -157,6 +157,9 @@ and sockets. The browser side is thinner:
 
 ## Horizon (sketch, committed to nothing)
 
+- **PNG figures.** Save a PNG in `figs/` so drawings are easy to view and
+  reuse outside Knuth. OPEN whether to keep the SVG alongside it. Existing
+  documents refer to SVG files, and Plass uses them in papers.
 - **Pyodide, and the demo that executes.** The `pyodide` branch (rebased
   onto the app work 2026-09-26) runs the real Python modules in the
   browser so the hosted demo executes for real, end to end. Before it is
