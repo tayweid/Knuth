@@ -319,15 +319,17 @@ testing the preview without deploying it. The rebase onto the app work
 documents-by-path requests as a missing engine would, so the file manager
 stays in handle mode there, which is what a static host can offer.
 
-Packages come in three tiers (2026-09-26). What Pyodide ships — 343
-packages in 0.28.3, among them numpy, pandas, scipy, matplotlib,
-statsmodels, scikit-learn, sympy, networkx, xarray, altair, bokeh — loads
-when a cell imports it. Pure-Python packages from PyPI (seaborn, plotly,
-the long tail) install through micropip: the document's PEP 723 header
-first (ENVIRONMENT.md — `knuth.env.parse_header` loads into the tab, so
-the same header names the packages in both modes; the page sends the
-preamble with each run because the tab has no disk to read it from), then
-every top-level import the tab still cannot satisfy is tried on PyPI.
+Pyodide 0.29.5 loads packages from its catalog when a cell imports them,
+including numpy, pandas, scipy, matplotlib, statsmodels and scikit-learn.
+Its micropip 0.11.1 can also install pure Python wheels and compatible
+WebAssembly wheels from PyPI. In particular, it recognizes the
+`pyemscripten_2025_0_wasm32` platform tag, so a package can ship a
+compiled extension for the browser under its usual name.
+
+The page sends the preamble with each run because the tab has no disk to
+read it from. The tab uses `knuth.env.parse_header` to install the
+document's PEP 723 requirements first (ENVIRONMENT.md), then tries PyPI
+for any top-level imports it still cannot satisfy.
 Installs are reported the way the engine reports its own — `dependency`
 events the page toasts — and never on the cell's stream, so a receipt
 never carries an "Installing" line that a run under real Python would not
@@ -337,17 +339,13 @@ job, where uv owns the header. A `# %pip install name` or `# !pip install name` 
 package outright, for the cases where import name and package name differ
 (`import slugify` ← `python-slugify`); a notebook's own `!pip install seaborn`
 reads `#% !pip install seaborn` in the document and counts the same, so it
-keeps working here and stays inert under a real Python. Compiled packages
-nobody has built for WebAssembly (polars, duckdb, pyarrow, numba) are the
-wall: the cell gets micropip's own reason on stderr and then the plain
-ModuleNotFoundError. Verified in a browser for all three.
+keeps working here and stays inert under a real Python. If no compatible
+wheel is available, Knuth reports micropip's reason for the failure.
 
-Two things it cannot do, and says so rather than pretending:
-
-- **Interrupt.** Cancelling running Python needs a shared memory buffer and
-  cross-origin isolation, which a static host does not provide.
-- **Figures** depend on matplotlib being loaded in the tab. The session code
-  reaches it through `sys.modules`, so this degrades rather than breaks.
+Figures can come from matplotlib or from the last expression's
+`_repr_svg_()` method. The latter works without importing matplotlib.
+Interrupting running Python still needs a shared memory buffer and
+cross-origin isolation, which the static host does not provide.
 
 The page's meta CSP has to admit the CDN that serves Pyodide, and PyPI's
 two hosts for micropip. Nothing local needs any of that, so the engine

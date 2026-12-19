@@ -47,14 +47,14 @@ wheels) and run in a Web Worker inside the tab. Nothing is installed.
   be broken by anything else on the machine, perfectly sandboxed. For
   teaching (no Anaconda-install office hours) this is the killer feature.
 - numpy, pandas, matplotlib, scipy, statsmodels, scikit-learn all exist
-  as prebuilt WASM wheels, plus any pure-Python package.
+  as prebuilt WASM wheels. Micropip also installs pure Python and
+  compatible WebAssembly wheels from PyPI.
 
 **What it costs**
 - Memory ceiling: WASM caps out around 2–4GB total. Mid-size econ data is
   fine; a full IPUMS extract is not.
-- Package wall: anything compiled that isn't in Pyodide's build set simply
-  doesn't exist (much of geopandas' stack, most exotic econometrics
-  packages). The wall is invisible until you hit it.
+- Compiled extensions and their dependencies need WebAssembly builds
+  compatible with the browser's Python runtime.
 - Slower — typically 2–5x on numeric work.
 - The project folder must be mounted through the File System Access API:
   Chromium-only, permission-prompted, and write-through of `figs/` and

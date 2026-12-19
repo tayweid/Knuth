@@ -174,6 +174,12 @@ The header is only comments, so the file still runs elsewhere:
 `knuth env analysis.py` prints the Python to point VS Code or Spyder at.
 More in [ENVIRONMENT.md](./docs/ENVIRONMENT.md).
 
+In the browser and with built-in Python, Knuth reads the same header and
+tries to install missing imports automatically. To name a package explicitly,
+put a line like `# %pip install seaborn==0.13.2` in a cell. Packages outside
+Pyodide's catalog need a pure Python wheel or a compatible WebAssembly
+wheel on PyPI, including for their dependencies.
+
 ## Other files
 
 Knuth opens more than notebooks:
@@ -247,6 +253,7 @@ npm install
 npm run dev                  # http://localhost:5198
 npm test
 npm run test:browser         # after: npx playwright install chromium
+KNUTH_TEST_PYODIDE=1 npm run test:browser -- pyodide.spec.ts  # downloads Python and packages
 
 python3 -m venv .venv && .venv/bin/pip install -e 'python[test]'
 .venv/bin/knuth serve        # the engine; the dev page reaches it through vite

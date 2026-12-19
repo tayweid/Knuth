@@ -5,19 +5,17 @@
 // `handle_request` dispatcher, so the two backends cannot drift on what a run
 // returns, what a namespace snapshot contains, or where the limits are.
 //
-// Packages come in three tiers. What Pyodide ships (numpy, pandas, scipy,
-// matplotlib, statsmodels, …) is fetched from the same base URL when a
-// cell imports it. The document's own PEP 723 header (ENVIRONMENT.md) is
+// Pyodide fetches its bundled packages (numpy, pandas, scipy, matplotlib,
+// statsmodels, …) from the same base URL when a cell imports them.
+// The document's own PEP 723 header (ENVIRONMENT.md) is
 // honored first: its dependencies install before a cell runs, through the
 // same knuth.env parser the engine uses, so one header names the
-// packages in both modes. Pure-Python packages from PyPI (seaborn, plotly, …) are
-// installed through micropip the same way: an import the tab cannot
+// packages in both modes. Micropip installs pure Python and compatible
+// WebAssembly wheels from PyPI the same way: an import the tab cannot
 // satisfy is tried on PyPI before the cell runs, and a `# %pip install x`
 // or `# !pip install x` line — what the notebook importer leaves behind —
 // names a package outright, for the cases where import name and package
-// name differ. Anything with compiled code that nobody has built for
-// WebAssembly is the wall; the cell then fails with a plain
-// ModuleNotFoundError after a line saying why.
+// name differ. Compiled extensions need a compatible WebAssembly build.
 //
 // What it cannot do is interrupt. Cancelling running Python needs a shared
 // memory buffer and cross-origin isolation, which a static host does not
@@ -57,7 +55,8 @@ import percentSource from '../../python/knuth/percent.py?raw';
 import sessionSource from '../../python/knuth/session.py?raw';
 import kernelSource from '../../python/knuth/kernel.py?raw';
 
-const PYODIDE_VERSION = '0.28.3';
+// Bundles micropip 0.11.1, which recognizes pyemscripten_2025_0_wasm32 wheels.
+const PYODIDE_VERSION = '0.29.5';
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 interface Micropip {
@@ -138,8 +137,7 @@ def knuth_header_requirements(text):
     })
 
 async def knuth_install(requirement):
-    # micropip's own words for a failure ("Can't find a pure Python 3
-    # wheel for 'polars'") are the useful ones; an empty string is success.
+    # Keep micropip's reason for a failed installation. An empty string is success.
     import micropip
     try:
         await micropip.install(requirement)
@@ -301,7 +299,7 @@ export class PyodideKernel implements Kernel {
       state: 'failed',
       module,
       distribution: requirement,
-      error: `${reason} (packages with compiled code need Python installed on this computer)`,
+      error: reason,
     });
   }
 
