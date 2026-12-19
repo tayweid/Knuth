@@ -13,6 +13,16 @@ import { icon } from './icons.ts';
 
 const PAGE = 100;
 
+function figureCard(image: HTMLImageElement): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'figure';
+  image.addEventListener('load', () => {
+    if (image.naturalHeight) image.style.setProperty('--figure-ratio', String(image.naturalWidth / image.naturalHeight));
+  }, { once: true });
+  card.append(image);
+  return card;
+}
+
 export function isTabular(v: NamespaceVar): boolean {
   return (
     v.type === 'DataFrame' ||
@@ -91,10 +101,7 @@ export class Viewer {
     for (const svg of svgs) {
       const image = createSafeSvgImage(svg, label);
       if (!image) continue;
-      const card = document.createElement('div');
-      card.className = 'figure';
-      card.append(image);
-      scroller.append(card);
+      scroller.append(figureCard(image));
     }
     this.viewer.hidden = false;
     this.viewer.append(head, scroller);
@@ -158,10 +165,7 @@ export class Viewer {
 
     const scroller = document.createElement('div');
     scroller.className = 'viewer-scroll';
-    const card = document.createElement('div');
-    card.className = 'figure';
-    card.append(image);
-    scroller.append(card);
+    scroller.append(figureCard(image));
 
     this.viewer.append(head, scroller);
     this.paintState();

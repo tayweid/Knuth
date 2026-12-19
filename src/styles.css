@@ -1866,8 +1866,7 @@ body[data-view='source'] .cell .run-num { visibility: visible; }
   resize: vertical;
 }
 
-/* figures: the one deliberately lit object on the bench — a small white
-   card, like a print pinned to the desk. */
+/* Figures keep their own background. Round the image at its actual edges. */
 .cell .cell-figures {
   display: flex;
   flex-direction: column;
@@ -1881,19 +1880,17 @@ body[data-view='source'] .cell .run-num { visibility: visible; }
 .cell .cell-figures[hidden] { display: none; }
 
 .cell .cell-figures .figure {
-  background: #fff;
-  border-radius: 6px;
-  padding: 0.5rem;
   align-self: flex-start;
   max-width: 100%;
-  overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-.cell .cell-figures .figure img {
+.cell-figures .figure img,
+.viewer-scroll .figure img {
   display: block;
   max-width: 100%;
   height: auto;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 /* outputs: quiet instrument readout */
@@ -2091,19 +2088,9 @@ body[data-view='grid'] .cell-grip { display: none; }
 
 .viewer-scroll { flex: 1; overflow: auto; }
 
-/* The Figures tab: the print, white as under the cell. */
+/* Space between the figure and the panel edges. */
 #session .viewer-scroll .figure {
-  background: #fff;
-  border-radius: 6px;
-  padding: 0.5rem;
   margin: 0.25rem 0.7rem 0.7rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-
-#session .viewer-scroll .figure img {
-  display: block;
-  max-width: 100%;
-  height: auto;
 }
 
 .data-table {
@@ -2243,8 +2230,7 @@ body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none;
 .viewer.large .data-table td { padding: 0.22rem 0.9rem; }
 .viewer.large .viewer-foot { flex: none; padding: 0.45rem 1rem; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 
-/* A figure's head carries the arrows too; large, the print is scaled to
-   fill the room, white as under the cell. */
+/* In the enlarged viewer each figure gets an equal share of the room. */
 .figure-head { justify-content: flex-start; gap: 6px; }
 .figure-head .v-size { margin-left: auto; letter-spacing: 0; }
 .figure-head > span { cursor: default; user-select: none; }
@@ -2252,12 +2238,18 @@ body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none;
 .viewer.large .viewer-scroll .figure {
   flex: 1 1 0;
   min-height: 0;
-  background: #fff;
-  border-radius: 6px;
-  padding: 0.75rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  container-type: size;
+  display: grid;
+  place-items: center;
+  grid-template: 100% / 100%;
 }
-.viewer.large .viewer-scroll .figure img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.viewer.large .viewer-scroll .figure img {
+  /* Fit the element itself so the radius follows the drawing even when
+     the available space is much wider or taller. */
+  width: min(100%, 100cqh * var(--figure-ratio));
+  max-height: 100%;
+  object-fit: contain;
+}
 
 /* ---------- the session: the receipt card, the chips, the Session card ---------- */
 
@@ -2428,12 +2420,14 @@ body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none;
 .rv .r-fig .thumb {
   flex: none;
   width: 94px;
-  background: #fff;
+}
+.rv .r-fig .thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
   border-radius: 4px;
-  padding: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-.rv .r-fig .thumb img { display: block; width: 100%; height: auto; }
 .rv .r-fig .fl { min-width: 0; font: 600 12.5px/1.45 var(--mono); color: #9db8d6; overflow-wrap: anywhere; }
 .rv .r-fig .fl small { display: block; font: 11.5px/1.45 var(--sans); color: var(--room-ink-soft); }
 

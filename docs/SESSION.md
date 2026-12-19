@@ -132,6 +132,11 @@ beside the cell; the cell's chip still appears, and its hover or click
 shows its cell's receipt in the band ("Earlier run · cell 2"), turning
 to Variables for a hover from Data or Figures and back when it ends.
 
+Inline figures, run thumbnails and the Figures viewer round the image's
+own corners without a padded frame. The enlarged viewer fits the image
+to the available space while preserving its proportions. The saved SVG
+and PNG keep their original corners.
+
 The open page is remembered per window (sessionStorage
 `knuth-session-page`, with the last choice in localStorage as a new
 window's start; empty when closed).

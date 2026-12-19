@@ -278,6 +278,8 @@ test('a run that drew shows its figure; the chip says so and reopens the receipt
   await run(page, 1);
   const receipt = page.locator('#receipt');
   await expect(receipt.locator('.r-fig .thumb img')).toBeVisible();
+  await expect(receipt.locator('.r-fig .thumb')).toHaveCSS('padding', '0px');
+  await expect(receipt.locator('.r-fig .thumb img')).toHaveCSS('border-radius', '4px');
   await expect(receipt.locator('.r-fig .fl')).toContainText('ax');
   await expect(receipt.locator('.r-vars .n')).toHaveText(['demand', 'elasticity', 'ax']);
   await expect(receipt.locator('.r-also')).toContainText('prices');
@@ -636,6 +638,21 @@ test('a table opens large from its name, with a pick, Find and the top-row hold,
   await expect(small).toBeVisible();
 });
 
+test('figures have rounded images without a padded frame in the cell and Figures panel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await boot(page);
+  await runAndFile(page, 0);
+  await runAndFile(page, 1);
+  await chipFor(page, 'figures').click();
+  const panel = page.locator('#session [data-pane="figures"] .figure');
+  for (const figure of [cell(page, 1).locator('.cell-figures .figure'), panel]) {
+    await expect(figure.locator('img')).toBeVisible();
+    await expect(figure).toHaveCSS('padding', '0px');
+    await expect(figure).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(figure.locator('img')).toHaveCSS('border-radius', '6px');
+  }
+});
+
 test('a figure opens large from its name, scaled to fill the room, and Esc puts it back', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await boot(page);
@@ -653,8 +670,13 @@ test('a figure opens large from its name, scaled to fill the room, and Esc puts 
   const print = (await large.locator('.figure').boundingBox())!;
   expect(print.width).toBeGreaterThan(room.width);
   expect(print.height).toBeGreaterThan(room.height - 90);
-  const image = (await large.locator('.figure img').boundingBox())!;
+  const enlarged = large.locator('.figure img');
+  await expect(enlarged).toHaveCSS('border-radius', '6px');
+  await expect(large.locator('.figure')).toHaveCSS('padding', '0px');
+  const image = (await enlarged.boundingBox())!;
   expect(image.height).toBeGreaterThan(before.height * 2);
+  // The element must hug the image for the corner clipping to reach it.
+  expect(image.width / image.height).toBeCloseTo(240 / 140, 2);
   await page.keyboard.press('Escape');
   await expect(large).toHaveCount(0);
   await expect(small.locator('.figure img')).toBeVisible();
