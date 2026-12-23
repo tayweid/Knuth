@@ -246,7 +246,7 @@ function progress(text: string) {
 
 function toast(
   text: string,
-  action?: { label: string; run: () => void },
+  action?: { label: string; run: () => void; id?: string },
   options: { stay?: boolean; later?: boolean } = {},
 ) {
   toastEl.classList.remove('working');
@@ -254,6 +254,7 @@ function toast(
   if (action) {
     const btn = document.createElement('button');
     btn.textContent = action.label;
+    if (action.id) btn.id = action.id;
     btn.addEventListener('click', () => {
       toastEl.hidden = true;
       action.run();
@@ -283,10 +284,8 @@ function toast(
 
 // The bar's way in (menu.ts): Open's folder half opens a document; its
 // chevron half drops the recent documents, then below a rule Autosave and
-// the two items that apply in one place each — Get Knuth for your Mac (the
-// hosted demo) and Install Knuth (a locally served tab the browser offers
-// to install) — given their conditions and actions below, where those are
-// decided. New window is a tile of its own; Save shows in the name pill
+// Get Knuth for your Mac (hosted) and Install Knuth (when the browser
+// offers installation). New window is a tile of its own; Save shows in the name pill
 // when it is needed (repaintName), History as a tile at its end, and checking
 // for an update the Knuth menu's (the shell's), with a toast offering to
 // install one (below). Folder needs no item: Save on a homeless doc IS the
@@ -349,7 +348,7 @@ const getItem = menu.item(recentMenu, 'Get Knuth for your Mac', () => {}, {
 });
 const installItem = menu.item(recentMenu, 'Install Knuth', () => {}, {
   id: 'install-app',
-  title: 'Install Knuth as an app: its own icon and window (the Python engine stays separate and local)',
+  title: 'Install Knuth with its own icon and window',
 });
 for (const item of [getItem, installItem]) item.hidden = true;
 let recentRequest = 0;
@@ -385,16 +384,24 @@ const onboarding = new Onboarding(
 // notices is the same as no offer at all. Surface it once, when the app is
 // working and the browser says it can be installed.
 const INSTALL_OFFERED = 'knuth-install-offered';
-window.addEventListener('beforeinstallprompt', () => {
-  if (fileManager?.courseCopy || new URLSearchParams(location.search).has('url') || localStorage.getItem(INSTALL_OFFERED)) return;
-  localStorage.setItem(INSTALL_OFFERED, '1');
+function offerInstall() {
+  if (installItem.hidden || document.body.inert || localStorage.getItem(INSTALL_OFFERED)) return;
   window.setTimeout(() => {
+    // The student may have started editing or installed from the address
+    // bar during the delay. Never replace a Save or permission prompt.
+    if (installItem.hidden || !toastEl.hidden || localStorage.getItem(INSTALL_OFFERED)) return;
+    localStorage.setItem(INSTALL_OFFERED, '1');
     toast('Install Knuth for its own icon and window', {
-      label: 'Install',
-      run: () => ($('install-app') as HTMLButtonElement).click(),
+      id: 'install-chip', label: 'Install', run: () => installItem.click(),
     });
   }, 1200);
-});
+}
+window.addEventListener('beforeinstallprompt', offerInstall);
+function hideInstallOffer() {
+  if ($('install-chip')) toastEl.hidden = true;
+}
+installItem.addEventListener('click', hideInstallOffer);
+window.addEventListener('appinstalled', hideInstallOffer);
 
 // Knuth.app (APP.md): the shell opens this page with ?open=<absolute path>
 // and answers requests over the Claerbout protocol (shell.ts). A plain
@@ -689,13 +696,12 @@ menu.item(getMenu, 'Copy the pip line', () => copyLine(ENGINE_LINE, 'pip line co
   title: 'Install the engine with pip',
 });
 menu.hint(getMenu, ENGINE_LINE).classList.add('tb-menu-line');
-// The manifest, and with it installability, only where the app is served
-// by its engine (SAME_ORIGIN.md: one installable app, served locally; the
-// hosted demo is a demo). Inside Knuth.app there is nothing to install.
-if (servedLocally && !shell) {
+// Both browser versions can install. Only the engine's local app registers
+// file handlers. Inside Knuth.app there is nothing to install.
+if (!shell) {
   const link = document.createElement('link');
   link.rel = 'manifest';
-  link.href = './manifest.webmanifest';
+  link.href = servedLocally ? './manifest.webmanifest' : './hosted.webmanifest';
   document.head.append(link);
 }
 
@@ -1519,6 +1525,7 @@ void (async () => {
       history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
     }
     if (fileManager.writeBlocked) offerWrite();
+    else offerInstall();
     return;
   }
   const restored = await fileManager.restoreSession();

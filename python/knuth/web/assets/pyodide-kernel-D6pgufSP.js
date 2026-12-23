@@ -1,4 +1,4 @@
-import{A as e,a as t,t as n}from"./index-BzYMyPGk.js";var r=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function i(e){let t=[];for(let n of e.split(`
+import{A as e,a as t,t as n}from"./index-BITAG01S.js";var r=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function i(e){let t=[];for(let n of e.split(`
 `)){let e=r.exec(n);if(e)for(let n of e[1].split(/\s+/))n&&!n.startsWith(`-`)&&!t.includes(n)&&t.push(n)}return t}var a=`from .session import Session
 
 __all__ = ["Session"]

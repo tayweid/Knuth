@@ -190,8 +190,15 @@ Consequences to design around:
   If the hosted build stays installable, it competes with the local one for
   every double-click.
 
-DECIDED: the hosted build stays as a **demo** — readable, runnable against
-nothing, not installable. One installable app, served locally.
+Updated 2026-12-23. Both browser versions can install. The public site
+runs Python in the browser and uses `hosted.webmanifest`, which opens
+Knuth at its home page and leaves OS file associations alone. Only the
+local engine's manifest declares file handlers. The desktop shell loads
+neither manifest.
+
+When the browser offers installation, the Recent menu shows Install Knuth.
+A one-time chip offers the same action. It waits for a linked exercise to
+open and leaves any first-edit save prompt in place.
 
 ## Who receives the double-click
 
@@ -258,7 +265,8 @@ Steps 1–3 and 5 are done; step 4 remains.
    command points at the GitHub archive. The leftover — the Pages demo
    was still technically installable, its manifest unconditional — closed
    2026-10-01: `index.html` carries no manifest link; `main.ts` adds one
-   only when the page is served from loopback and not inside Knuth.app.
+   for loopback tabs. Hosted tabs gained a separate manifest on 2026-12-23
+   (see above).
 4. **Install locally as a PWA**, confirm `.py` handlers and the offline
    shell against the real app rather than the spike.
 5. **DONE (2026-08-18, `18b6040`)** — the two remaining refusals stopped

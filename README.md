@@ -24,6 +24,14 @@ Knuth is the computing half of a pair; [Plass](https://github.com/tayweid/plass)
 is the writing half. Knuth puts the numbers and figures you name into the
 project folder, and the paper reads them from there.
 
+## Install the web app
+
+On the [Knuth website](https://knuth.tayweid.io), click **Install** when
+offered, or open the chevron beside **Open** and choose **Install Knuth**
+when available. Knuth gets its own icon and window. Python still runs in
+the browser and needs a network connection. Launching the app opens Knuth,
+where you can use **Open** to resume a saved file.
+
 ## Install the Mac app
 
 Paste this into Terminal:

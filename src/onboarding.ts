@@ -184,6 +184,7 @@ export class Onboarding {
     toolbarInstall.addEventListener('click', () => void this.install());
 
     window.addEventListener('beforeinstallprompt', (event) => {
+      if (shell || window.matchMedia('(display-mode: standalone)').matches) return;
       event.preventDefault();
       this.installPrompt = event as InstallPromptEvent;
       if (this.installAction) this.installAction.hidden = false;
@@ -269,11 +270,16 @@ export class Onboarding {
   }
 
   private async install(): Promise<void> {
-    if (!this.installPrompt) return;
-    await this.installPrompt.prompt();
-    const choice = await this.installPrompt.userChoice;
-    if (choice.outcome === 'accepted') this.markInstalled();
+    const prompt = this.installPrompt;
+    if (!prompt) return;
+    // A prompt is single-use, even if dismissed. A future browser offer
+    // supplies a new one. appinstalled can also fire before userChoice.
     this.installPrompt = null;
+    this.toolbarInstall.hidden = true;
+    if (this.installAction) this.installAction.hidden = true;
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice.outcome === 'accepted') this.markInstalled();
   }
 
   private markInstalled(): void {
