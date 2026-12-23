@@ -25,6 +25,7 @@ import { DocumentView } from './document-view.ts';
 import { plainGrammarFor } from './plain-file.ts';
 import { delimiterFor } from './format/csv.ts';
 import { serializeDocument, type KnuthDocument } from './format/percent.ts';
+import { courseFile } from './course-link.ts';
 import { DEFAULT_DOC_NAME, FileManager, basename, dirname, isCellDocument, isNotebook, isWorkbook } from './file-manager.ts';
 import { figureRefs, unnamedFigures } from './artifacts.ts';
 import { Session } from './session.ts';
@@ -246,7 +247,7 @@ function progress(text: string) {
 function toast(
   text: string,
   action?: { label: string; run: () => void },
-  options: { stay?: boolean } = {},
+  options: { stay?: boolean; later?: boolean } = {},
 ) {
   toastEl.classList.remove('working');
   toastEl.textContent = text;
@@ -258,6 +259,13 @@ function toast(
       action.run();
     });
     toastEl.append(' ', btn);
+    if (options.later) {
+      const later = document.createElement('button');
+      later.className = 'save-later';
+      later.textContent = 'Later';
+      later.onclick = () => { toastEl.hidden = true; };
+      toastEl.append(later);
+    }
   }
   toastEl.hidden = false;
   clearTimeout(toastTimer);
@@ -291,7 +299,11 @@ const getMenu = menu.create('Get Knuth', $('recent-tile') as HTMLButtonElement, 
 for (const id of ['open-tile', 'new-window', 'export-tile', 'doc-save']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
 $('open-tile').addEventListener('click', () => void fileManager.open());
 $('new-window').addEventListener('click', () => void window.open(location.pathname, '_blank'));
-$('doc-save').addEventListener('click', () => void fileManager.save());
+function saveDocument() {
+  if (toastEl.querySelector('.save-later')) toastEl.hidden = true;
+  void fileManager.save();
+}
+$('doc-save').addEventListener('click', saveDocument);
 // The recent documents: the one inherently dynamic list, loaded each time
 // the menu opens.
 menu.heading(recentMenu, 'Recent documents');
@@ -374,7 +386,7 @@ const onboarding = new Onboarding(
 // working and the browser says it can be installed.
 const INSTALL_OFFERED = 'knuth-install-offered';
 window.addEventListener('beforeinstallprompt', () => {
-  if (localStorage.getItem(INSTALL_OFFERED)) return;
+  if (fileManager?.courseCopy || new URLSearchParams(location.search).has('url') || localStorage.getItem(INSTALL_OFFERED)) return;
   localStorage.setItem(INSTALL_OFFERED, '1');
   window.setTimeout(() => {
     toast('Install Knuth for its own icon and window', {
@@ -830,6 +842,19 @@ async function notebookJson(
   figures?: Record<string, string>,
 ): Promise<ConvertResult | null> {
   await whenReady();
+  // Browser copies have no figures folder. Merge the session's drawings
+  // into the .ipynb itself so the local file can travel on its own.
+  if (pythonInBrowser && !shell && !figures) {
+    const refs = figureRefs(text);
+    if (refs.length) {
+      const artifacts = await kernel.artifacts(unnamedFigures(text));
+      figures = {};
+      for (const ref of refs) {
+        const svg = artifacts?.figures[ref.slice('figs/'.length, -'.svg'.length)];
+        if (svg) figures[ref] = svg;
+      }
+    }
+  }
   return kernel.toNotebook(text, base, figures);
 }
 
@@ -1007,6 +1032,9 @@ function scheduleArtifacts(write: () => Promise<unknown>) {
   }, 300);
 }
 function syncArtifacts() {
+  // Saving a course copy grants only that file. Running an exercise
+  // should never ask for a second grant to write project sidecars.
+  if (fileManager?.courseCopy && !fileManager.dir) return;
   if (fileManager?.path || (fileManager?.root && fileManager.inShell)) {
     // By path, the contract goes into the document's folder: written by
     // the kernel, or by the page through the shell.
@@ -1078,8 +1106,8 @@ async function loadFigureFromDir(path: string): Promise<string | null> {
 const docView = new DocumentView(
   $('sheet'),
   kernel,
-  () => {
-    fileManager?.noteChange();
+  (reason) => {
+    fileManager?.noteChange(reason);
     reportUnsaved();
   },
   syncArtifacts,
@@ -1278,6 +1306,7 @@ async function afterInstall(result: { restart?: boolean }, cell: FailedCell) {
 
 function repaintName() {
   const label = $('file-name');
+  if (!fileManager.courseCopy && toastEl.querySelector('.save-later')) toastEl.hidden = true;
   // The name's own text is exactly the name (a rename's input replaces it
   // while it is open).
   if (!label.querySelector('input')) label.textContent = fileManager.name;
@@ -1290,7 +1319,7 @@ function repaintName() {
   pod.classList.toggle('doc-saved', !unsaved);
   pod.classList.toggle('doc-unsaved', unsaved);
   $('doc-mark').title = homeless
-    ? 'Not saved yet — ⌘S picks its folder'
+    ? fileManager.courseCopy ? 'Not saved yet' : 'Not saved yet — ⌘S picks its folder'
     : fileManager.workbook
       ? 'Read-only — ⌘S saves the sheet as CSV'
       : fileManager.writeBlocked
@@ -1315,12 +1344,15 @@ function repaintName() {
   // saves; on a workbook it writes the sheet as a CSV (file-manager.ts,
   // saveSheet), which no button offers.
   const save = $('doc-save') as HTMLButtonElement;
-  const saveLabel = homeless ? 'Save…' : 'Save';
+  const download = fileManager.courseCopy && homeless && !fileManager.canPickCopy;
+  const saveLabel = download ? 'Download' : homeless ? 'Save…' : 'Save';
   // … or, in a browser tab, the browser has yet to let Knuth write it.
   const blocked = fileManager.writeBlocked;
   save.hidden = !!fileManager.workbook || (fileManager.autosave && !homeless && !blocked);
   if (save.textContent !== saveLabel) save.textContent = saveLabel;
-  save.title = homeless
+  save.title = download
+    ? 'Download the current copy. Changes need a new download.'
+    : homeless
     ? 'Save… — pick where it lives (⌘S)'
     : blocked
       ? 'Save (⌘S) — allow Knuth to write this file, then it saves as you type'
@@ -1371,7 +1403,7 @@ function offerWrite() {
       run: () =>
         void fileManager.grantWrite().then((ok) => {
           if (!ok) return;
-          if (fileManager.dir || fileManager.root) {
+          if (fileManager.courseCopy || fileManager.dir || fileManager.root) {
             toast(fileManager.autosave ? `Saving to ${name} as you type` : `Knuth can save to ${name}`);
             return;
           }
@@ -1412,6 +1444,18 @@ fileManager = new FileManager({
   notebookJson,
   showDoc: showDocument,
   onSaveBlocked: offerWrite,
+  onFirstEdit: () => {
+    // Structural edits can also announce Undo in this same event.
+    queueMicrotask(() => {
+      if (!fileManager.courseCopy || fileManager.handle) return;
+      const picker = fileManager.canPickCopy;
+      toast(
+        picker ? 'Save a copy to this computer?' : 'Download a copy? This browser can’t autosave to a file.',
+        { label: picker ? 'Save…' : 'Download', run: () => void fileManager.save() },
+        { stay: true, later: true },
+      );
+    });
+  },
   onDiskChange: (doc) => {
     // Same document, fresh from disk (knuth run receipts, an outside
     // editor, a rewind): replace in place and keep the session — restarting
@@ -1456,6 +1500,27 @@ fileManager = new FileManager({
 });
 
 void (async () => {
+  const params = new URLSearchParams(location.search);
+  const source = params.get('url');
+  if (source !== null && pythonInBrowser && !shell && !openParam) {
+    document.body.inert = true;
+    progress('Opening notebook…');
+    try {
+      await fileManager.openCourse(await courseFile(source));
+      toastEl.hidden = true;
+    } catch (error) {
+      if (!(await fileManager.restoreSession())) fileManager.newDoc();
+      toast(`Could not open the course notebook. ${error instanceof Error ? error.message : error}`, undefined, { stay: true });
+    } finally {
+      document.body.inert = false;
+      restoring = false;
+      // Even after a failed fetch, a reload mustn't replace new edits.
+      params.delete('url');
+      history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+    }
+    if (fileManager.writeBlocked) offerWrite();
+    return;
+  }
   const restored = await fileManager.restoreSession();
   if (openParam && fileManager.path !== openParam) {
     // Launched with a document: open it as the session's own (the kernel
@@ -1551,11 +1616,11 @@ $('restart').addEventListener('click', () => {
 window.addEventListener(
   'keydown',
   (e) => {
-    if (!(e.metaKey || e.ctrlKey)) return;
+    if (document.body.inert || !(e.metaKey || e.ctrlKey)) return;
     const key = e.key.toLowerCase();
     if (key === 's') {
       e.preventDefault();
-      void fileManager.save();
+      saveDocument();
     } else if (key === 'o') {
       e.preventDefault();
       void fileManager.open();

@@ -38,6 +38,7 @@ export interface FileHooks {
   /** Autosave needs a write permission it can only get from a gesture
    *  (typical after a Finder launch): offer the user a grant button. */
   onSaveBlocked?(): void;
+  onFirstEdit?(): void;
   /** Displayed figures per cell, for the session stash / its restore. */
   getFigures?(): Array<string[] | null>;
   setFigures?(figures: Array<string[] | null>): void;
@@ -190,6 +191,7 @@ export const DEFAULT_DOC_NAME = 'Knuth.py';
 export interface RecentEntry {
   name: string;
   time: number;
+  copyId?: string;
   /** Handle mode. */
   handle?: FileSystemFileHandle;
   /** Path mode. */
@@ -226,7 +228,16 @@ async function idbSet(key: string, value: unknown): Promise<void> {
   });
 }
 
+interface CourseCopy { asked: boolean; raw?: string; copyId?: string }
+
 export class FileManager {
+  // A course handout has no connection to any local file until Save.
+  // Keep the notebook JSON for metadata and outputs on that first write.
+  private course: CourseCopy | null = null;
+  private choosingCopy = false;
+  get courseCopy(): boolean { return this.course !== null; }
+  get canPickCopy(): boolean { return typeof window.showSaveFilePicker === 'function'; }
+
   handle: FileSystemFileHandle | null = null;
   /** Project folder: where the contract (values.json, figs/) lands. */
   dir: FileSystemDirectoryHandle | null = null;
@@ -362,11 +373,15 @@ export class FileManager {
   /** Call on every document change: marks dirty, schedules a disk autosave
    *  and a session stash (so reload restores the document alongside the
    *  resumed kernel session). */
-  noteChange() {
+  noteChange(reason?: 'run') {
     // Nothing on a workbook's sheet is an edit (the grid is read-only):
     // a workbook is never dirty, so never written.
     if (this.workbook) return;
     this.changes += 1;
+    if (reason !== 'run' && this.course && !this.course.asked && !this.handle) {
+      this.course.asked = true;
+      this.hooks.onFirstEdit?.();
+    }
     if (!this.dirty) {
       this.dirty = true;
       this.hooks.onState();
@@ -593,6 +608,7 @@ export class FileManager {
       root: this.root,
       modified: this.diskModified,
       workbook: this.workbook,
+      course: this.course,
     };
     let figures = this.hooks.getFigures?.();
     if (figures) {
@@ -610,7 +626,10 @@ export class FileManager {
     } catch {
       try {
         // Quota: drop the figures, never the document.
-        sessionStorage.setItem('knuth-doc', JSON.stringify(base));
+        // Keep the student's edits ahead of large original notebook outputs.
+        sessionStorage.setItem('knuth-doc', JSON.stringify({
+          ...base, course: this.course && { ...this.course, raw: undefined },
+        }));
       } catch (e) {
         console.warn('Session stash failed', e);
       }
@@ -632,10 +651,12 @@ export class FileManager {
         root?: string | null;
         modified?: number;
         workbook?: WorkbookSheet | null;
+        course?: CourseCopy | null;
       };
       // Name first: setDoc reads it to decide plain-file mode (and the
       // workbook, whether the grid is read-only).
       this.name = snap.name;
+      this.course = snap.course ?? null;
       this.path = typeof snap.path === 'string' ? snap.path : null;
       this.root = typeof snap.root === 'string' ? snap.root : null;
       this.workbook = this.path && snap.workbook && Array.isArray(snap.workbook.sheets) ? snap.workbook : null;
@@ -657,6 +678,23 @@ export class FileManager {
       // The document on screen is this file's latest state, so the handle
       // is its file again at once; writing waits for the person's OK when
       // the browser dropped the grant with the reload.
+      if (this.course) {
+        // Never infer ownership by filename. Many students will have
+        // multiple copies of the same handout, often in different tabs.
+        const id = this.course.copyId;
+        if (id) {
+          const entries = await idbGet<RecentEntry[]>('recents');
+          this.handle = entries?.find((entry) => entry.copyId === id)?.handle ?? null;
+          if (this.handle) {
+            this.writeBlocked = !(await this.canWrite(this.handle, false));
+          } else {
+            this.course.asked = false;
+            this.hooks.message('Use Save to reconnect your local copy.');
+          }
+        }
+        this.hooks.onState();
+        return true;
+      }
       const last = await idbGet<FileSystemFileHandle>('last');
       if (last && last.name === this.name) {
         this.handle = last;
@@ -725,25 +763,36 @@ export class FileManager {
     // Asked first, never found out by writing: a write without the grant
     // would raise the browser's prompt under the person's typing (a key
     // press counts as the gesture), where the next Enter answers it.
-    if (!(await this.canWrite(this.handle, false))) {
+    const handle = this.handle;
+    const allowed = await this.canWrite(handle, false);
+    if (handle !== this.handle) return;
+    if (!allowed) {
       this.block();
       return;
     }
     const before = this.changes;
     try {
-      await this.write(this.handle);
+      await this.write(handle);
+      if (handle !== this.handle) return;
       // Only what was written is clean (as flushPath).
       if (this.changes === before) this.dirty = false;
       else this.scheduleFlush();
       this.writeBlocked = false;
       this.writeBlockedNotified = false;
       this.hooks.onState();
+      if (this.course) this.stash();
     } catch (e) {
+      if (handle !== this.handle) return;
       // The grant went between the question and the write.
       if ((e as DOMException)?.name === 'NotAllowedError') {
         this.block();
       } else {
         console.warn('Autosave failed', e);
+        if (this.course) {
+          this.writeBlocked = true;
+          this.hooks.onState();
+          this.hooks.message(`Could not autosave ${this.name}. Use Save to try again.`);
+        }
       }
     }
   }
@@ -974,7 +1023,7 @@ export class FileManager {
     this.writeBlockedNotified = false;
     this.hooks.onState();
     await this.flush();
-    return true;
+    return !this.writeBlocked;
   }
 
   /** A file's contents as the document text the page edits: a notebook's
@@ -1001,8 +1050,9 @@ export class FileManager {
     return result.text;
   }
 
-  private async write(handle: FileSystemFileHandle) {
-    const content = await this.fileText(handle.name, async () => (await handle.getFile()).text());
+  private async write(handle: FileSystemFileHandle, original?: string | null) {
+    const content = await this.fileText(handle.name, async () =>
+      original === undefined ? (await handle.getFile()).text() : original);
     const writable = await handle.createWritable();
     await writable.write(content);
     await writable.close();
@@ -1011,6 +1061,7 @@ export class FileManager {
   }
 
   newDoc() {
+    this.course = null;
     this.handle = null;
     this.writeBlocked = false;
     this.path = null; // root stays: the session keeps its folder
@@ -1018,6 +1069,22 @@ export class FileManager {
     this.name = DEFAULT_DOC_NAME;
     this.dirty = false;
     this.hooks.setDoc(parseDocument(NEW_DOC));
+    this.hooks.onState();
+    this.stash();
+  }
+
+  /** A course link starts a new session without adopting a previous
+   *  project's file, its folder, or its metadata. */
+  async openCourse(file: File) {
+    const text = await this.readText(file);
+    this.course = { asked: false, raw: isNotebook(file.name) ? await file.text() : undefined };
+    this.handle = null;
+    this.dir = null;
+    this.path = this.root = null;
+    this.workbook = null;
+    this.name = file.name;
+    this.dirty = this.writeBlocked = false;
+    this.hooks.setDoc(parseDocument(text));
     this.hooks.onState();
     this.stash();
   }
@@ -1098,6 +1165,7 @@ export class FileManager {
       this.hooks.message(`Could not open ${file.name}: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
+    this.course = null;
     this.path = null;
     this.name = file.name;
     this.workbook = null;
@@ -1139,12 +1207,12 @@ export class FileManager {
     return all.sort((a, b) => b.time - a.time).slice(0, 8);
   }
 
-  private async addRecent(handle: FileSystemFileHandle, name: string) {
+  private async addRecent(handle: FileSystemFileHandle, name: string, copyId?: string) {
     try {
       const list = (await idbGet<RecentEntry[]>('recents')) ?? [];
-      const kept: RecentEntry[] = [{ name, time: Date.now(), handle }];
+      const kept: RecentEntry[] = [{ name, time: Date.now(), handle, copyId }];
       for (const entry of list) {
-        if (entry.name === name) continue;
+        if (entry.name === name && (!entry.copyId || (entry.handle && await handle.isSameEntry?.(entry.handle)))) continue;
         kept.push(entry);
         if (kept.length >= 8) break;
       }
@@ -1178,7 +1246,50 @@ export class FileManager {
     }
   }
 
+  private async saveCopy() {
+    const course = this.course;
+    if (!course || this.choosingCopy) return;
+    course.asked = true;
+    if (!window.showSaveFilePicker) {
+      await this.download();
+      return;
+    }
+    this.choosingCopy = true;
+    try {
+      const accept: FilePickerType['accept'] = isNotebook(this.name)
+        ? { 'application/x-ipynb+json': ['.ipynb'] }
+        : { 'text/x-python': ['.py'] };
+      const handle = await window.showSaveFilePicker({
+        suggestedName: this.name, types: [{ description: 'Notebook', accept }],
+      });
+      if (this.course !== course) return;
+      if (!isCellDocument(handle.name)) throw new Error('Choose a .py or .ipynb filename.');
+      const before = this.changes;
+      await this.write(handle, course.raw ?? null);
+      if (this.course !== course) return;
+      this.handle = handle;
+      this.name = handle.name;
+      this.dirty = this.changes !== before;
+      this.writeBlocked = false;
+      course.raw = undefined;
+      course.copyId = crypto.randomUUID();
+      await this.addRecent(handle, handle.name, course.copyId);
+      if (this.course !== course) return;
+      this.stash();
+      this.hooks.onState();
+      if (this.dirty) this.scheduleFlush();
+      this.hooks.message(this.autosave ? `Saving to ${this.name} as you type` : `Saved ${this.name}`);
+    } catch (error) {
+      if ((error as DOMException).name !== 'AbortError') {
+        this.hooks.message(`Could not save ${this.name}: ${error instanceof Error ? error.message : error}`);
+      }
+    } finally {
+      this.choosingCopy = false;
+    }
+  }
+
   async save() {
+    if (this.course && !this.handle) return this.saveCopy();
     if (this.workbook) {
       await this.saveSheet();
       return;
@@ -1431,6 +1542,7 @@ export class FileManager {
       }
       // With no handle the file cannot be read again: a notebook's own
       // JSON is kept, for the download to be written into.
+      this.course = null;
       this.uploaded = isNotebook(file.name) ? { name: file.name, raw: await file.text() } : null;
       this.name = file.name;
       this.workbook = null;
@@ -1503,7 +1615,10 @@ export class FileManager {
     const type = /\.py$/i.test(name) ? 'text/x-python' : isNotebook(name) ? 'application/x-ipynb+json' : 'text/plain';
     let content: string;
     try {
-      content = await this.fileText(name, async () => (this.uploaded?.name === name ? this.uploaded.raw : null));
+      content = await this.fileText(name, async () => {
+        if (this.course) return this.course.raw ?? null;
+        return this.uploaded?.name === name ? this.uploaded.raw : null;
+      });
     } catch (error) {
       this.hooks.message(`Could not save ${name}: ${error instanceof Error ? error.message : String(error)}`);
       return;

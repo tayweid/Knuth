@@ -21,6 +21,7 @@
 // memory buffer and cross-origin isolation, which a static host does not
 // offer; `interrupt()` reports that rather than pretending.
 
+import { COURSE_ORIGINS } from '../course-link.ts';
 import type {
   Artifacts,
   CompletionsResult,
@@ -93,6 +94,37 @@ def _emit(event):
 
 sys.stdout = _StreamOut(_emit, _state, "stdout")
 sys.stderr = _StreamOut(_emit, _state, "stderr")
+
+# pandas.read_csv(URL) calls urllib synchronously. Browser Python has
+# no HTTPS handler. Supply just the course CSV reads through the browser,
+# so the same file also works after a student reopens it from disk.
+import io, urllib.request, urllib.response, urllib.error
+from email.message import Message
+from js import XMLHttpRequest
+
+class _CourseCSV(urllib.request.BaseHandler):
+    origins = ${JSON.stringify(COURSE_ORIGINS)}
+
+    def https_open(self, request):
+        url = request.full_url
+        if (request.get_method() != 'GET'
+                or not any(url.startswith(origin + '/data/') for origin in self.origins)
+                or not url.split('?', 1)[0].lower().endswith('.csv')):
+            return None
+        xhr = XMLHttpRequest.new()
+        xhr.open('GET', url, False)
+        xhr.overrideMimeType('text/plain; charset=utf-8')
+        xhr.send()
+        headers = Message()
+        headers['Content-Type'] = xhr.getResponseHeader('Content-Type') or 'text/csv'
+        if xhr.status != 200:
+            raise urllib.error.HTTPError(url, xhr.status, xhr.statusText, headers, None)
+        data = io.BytesIO(xhr.responseText.encode('utf-8'))
+        response = urllib.response.addinfourl(data, headers, url, xhr.status)
+        response.msg = xhr.statusText
+        return response
+
+urllib.request.install_opener(urllib.request.build_opener(_CourseCSV()))
 
 def knuth_handle(raw):
     msg = json.loads(raw)

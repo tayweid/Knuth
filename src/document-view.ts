@@ -365,7 +365,7 @@ export class DocumentView {
   constructor(
     private container: HTMLElement,
     private kernel: Kernel,
-    private onChange: () => void,
+    private onChange: (reason?: 'run') => void,
     /** A program cell finished cleanly — namespace/artifacts moved. */
     private onProgramRun?: () => void,
     /** Any code cell finished (ok or not) — the session may have changed;
@@ -1172,7 +1172,7 @@ export class DocumentView {
     v.running = false;
     if (outcome.ok && v.cell.kind === 'program') v.stale = false;
     this.refreshRunControl(v);
-    if (!v.isPreamble) this.onChange();
+    if (!v.isPreamble) this.onChange('run');
     if (outcome.ok && v.cell.kind === 'program') this.onProgramRun?.();
     this.onRun?.({
       id: v.id,

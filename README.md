@@ -102,6 +102,31 @@ their printed output and figures, and Jupyter still opens it. Lines Jupyter runs
 notebooks behind instead, `knuth import *.ipynb` turns a whole folder into
 `.py` documents, or rename one from `.ipynb` to `.py`.
 
+## Course links
+
+To share an exercise, append the URL of a public `.ipynb` or `.py` file to
+`https://knuth.tayweid.io/?url=`. For example,
+
+```text
+https://knuth.tayweid.io/?url=https://econ-0150.tayweid.io/parts/part-1-1/Exercise_1_1.ipynb
+```
+
+The web app accepts links from `econ-0150.tayweid.io` and
+`econ-0100.tayweid.io`. Each visit starts with the posted exercise.
+Python runs in your tab. You decide when to run each cell.
+
+In desktop Chrome or Edge, the first edit offers **Save…** and **Later**.
+Choose Save, then pick a filename and folder on your computer. Knuth
+autosaves to that file. If you choose Later or cancel, use **Save…** at
+the top when you're ready. Other browsers may offer a download instead.
+Download again after further edits.
+
+To continue another day, use **Open** to reopen your local file. The
+course link always gives you a fresh copy. Knuth doesn't upload your work
+or require a Drive account. Course CSVs under `/data/` on either site
+work with `pd.read_csv` using their full HTTPS URL. Saving a document
+doesn't grant access to other files in its folder.
+
 ## Values and figures
 
 When a code cell runs, Knuth writes what it named into the document's

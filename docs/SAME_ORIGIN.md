@@ -357,3 +357,23 @@ OPEN: the CDN. Vendoring Pyodide into the Pages deploy would remove the
 third-party dependency, but the staging step copies the deploy into the wheel,
 so it would also put ~25 MB of WebAssembly into every pip install. That needs
 the two builds separated before it is worth doing.
+
+## Course links in browser Python
+
+The hosted page accepts `?url=` with a public HTTPS course notebook. It
+fetches one file without credentials or redirects, converts it with the
+usual notebook reader and runs no cells on open. Keep the course origins
+in the page's connect-src list and the link reader in sync. The shell
+and native Python path do not accept these links.
+
+A link starts a separate copy. It cannot inherit a previous file or folder
+grant, even for the same filename. Drop the link parameter after opening so
+that reloading the tab restores the student's work. The ordinary tab
+snapshot is temporary. The durable copy is the file the student chooses.
+
+On the first edit, use the existing toast with “Save a copy to this
+computer?” and Save and Later buttons. Running a cell alone can update
+outputs without asking. Save opens the browser's file picker during the
+click. Only a successful write attaches the file for autosave. Later and
+Cancel keep the edits and the toolbar's Save button. Browsers without
+a writable picker offer a download and require another download after edits.
