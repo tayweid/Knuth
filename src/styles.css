@@ -2200,6 +2200,10 @@ body[data-view='grid'] .cell-grip { display: none; }
 }
 .viewer.large[hidden],
 body:is([data-view='source'], [data-view='grid']) .viewer.large { display: none; }
+/* The scroll rail maps the column of cells, which the large view covers:
+   it rests while the view is up (it sits above the room, and would run
+   down over the table). Hidden, not removed, so the room keeps its gutter. */
+body:has(> .viewer.large) :is(#scrollrail, #sr-label) { visibility: hidden; }
 .viewer.large .viewer-head {
   flex: none;
   height: 40px;

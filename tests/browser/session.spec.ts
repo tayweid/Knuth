@@ -590,6 +590,8 @@ test('a table opens large from its name, with a pick, Find and the top-row hold,
   await expect(large).toBeVisible();
   await expect(large.locator('.v-name')).toHaveText('prices');
   await expect(large.locator('.v-shape')).toHaveText('250×2');
+  // The scroll rail is the cells' map, and they are covered: it rests.
+  await expect(page.locator('#scrollrail')).toHaveCSS('visibility', 'hidden');
   const room = await page.locator('#doc').boundingBox();
   const box = await large.boundingBox();
   expect(box!.width).toBeGreaterThan(room!.width);
@@ -627,6 +629,7 @@ test('a table opens large from its name, with a pick, Find and the top-row hold,
   await expect(large).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(large).toHaveCount(0);
+  await expect(page.locator('#scrollrail')).toHaveCSS('visibility', 'visible');
   const small = page.locator('#session [data-pane="data"] .viewer');
   await expect(small.locator('td.cell-on')).toHaveText('798');
   await expect(small.locator('.v-find')).toBeHidden();
