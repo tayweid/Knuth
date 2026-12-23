@@ -414,7 +414,18 @@ export class PyodideKernel implements Kernel {
     });
   }
 
-  async run(code: string, handlers?: RunHandlers, opts?: RunOptions): Promise<RunOutcome> {
+  // Two cells can be submitted while the first is still writing its
+  // outputs. Finish the write before refreshing for the next cell.
+  private pendingRun = Promise.resolve();
+
+  run(code: string, handlers?: RunHandlers, opts?: RunOptions): Promise<RunOutcome> {
+    const folder = this.folder();
+    const next = this.pendingRun.then(() => this.runCell(folder, code, handlers, opts));
+    this.pendingRun = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  private async runCell(dir: FileSystemDirectoryHandle | null, code: string, handlers?: RunHandlers, opts?: RunOptions): Promise<RunOutcome> {
     await this.ready;
     if (this.closed || !this.pyodide) {
       return { ok: false, result: null, traceback: 'Python is not running' };
@@ -425,15 +436,15 @@ export class PyodideKernel implements Kernel {
     const id = this.nextId++;
     if (opts?.preamble !== undefined) await this.provideHeader(opts.preamble, id, handlers);
     await this.providePackages(code, id, handlers);
-    const dir = this.folder();
     try {
+      if (dir !== this.folder()) throw new Error('The folder changed. Run the cell again.');
       await this.data.refresh(this.pyodide.FS, dir);
       if (dir !== this.folder()) throw new Error('The folder changed. Run the cell again.');
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       return { ok: false, result: null, traceback: `Could not refresh local data. ${why}` };
     }
-    return new Promise<RunOutcome>((resolve) => {
+    const result = await new Promise<RunOutcome>((resolve) => {
       this.runs.set(id, { handlers, resolve });
       void this.send({ type: 'run', id, code, scratch: opts?.scratch ?? false }).catch(
         (error: unknown) => {
@@ -442,6 +453,16 @@ export class PyodideKernel implements Kernel {
         },
       );
     });
+    if (dir && result.ok) {
+      try {
+        if (dir !== this.folder()) throw new Error('The folder changed. Run the cell again.');
+        await this.data.save(this.pyodide.FS);
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        return { ok: false, result: null, traceback: `Could not save Python output. ${why}` };
+      }
+    }
+    return result;
   }
 
   interrupt(): void {

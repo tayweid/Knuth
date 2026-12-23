@@ -27,6 +27,24 @@ function fakeFS(initial: Record<string, string> = {}) {
 
 const root = '/p/paper';
 
+// A folder shared by course copies keeps earlier plots, skips values,
+// and leaves files outside Knuth's figure manifest alone.
+{
+  const { files, io } = fakeFS({ [`${root}/figs/mine.svg`]: 'my drawing' });
+  await writeContract(root, null, {}, io);
+  assert.equal(files.size, 1);
+  await writeContract(root, null, { first: 'plot one' }, io);
+  await writeContract(root, null, { second: 'plot two' }, io);
+  await writeContract(root, null, { second: 'changed' }, io);
+  assert.equal(files.has(`${root}/values.json`), false);
+  assert.equal(files.get(`${root}/figs/first.svg`), 'plot one');
+  assert.equal(files.get(`${root}/figs/first.png`), 'PNG of plot one');
+  assert.equal(files.get(`${root}/figs/second.png`), 'PNG of changed');
+  assert.deepEqual(JSON.parse(files.get(`${root}/${ARTIFACT_MANIFEST}`)!).pngs, ['figs/first.png', 'figs/second.png']);
+  await assert.rejects(writeContract(root, null, { mine: 'plot' }, io), /already exists/);
+  assert.equal(files.get(`${root}/figs/mine.svg`), 'my drawing');
+}
+
 // First write: values, figures, and the manifest that owns them.
 {
   const { files, io } = fakeFS({ [`${root}/figs/theirs.svg`]: '<svg/>' });

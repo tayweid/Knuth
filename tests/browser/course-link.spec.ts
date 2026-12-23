@@ -191,6 +191,18 @@ test('real browser Python runs an ECON 0150 CSV read and saves a linked notebook
   expect(JSON.stringify(saved.cells[0].source)).toContain('# mine');
   expect(JSON.stringify(saved.cells[0].outputs)).toContain('True');
   expect(JSON.stringify(saved.cells[0].outputs)).toContain('image/svg+xml');
+  await expect.poll(() => page.evaluate(async () => {
+    const lab = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    const figs = await lab.getDirectoryHandle('figs').catch(() => null);
+    if (!figs) return [];
+    const saved = [];
+    for await (const name of figs.keys()) {
+      const file = await (await figs.getFileHandle(name)).getFile();
+      if (name.endsWith('.svg') && (await file.text()).includes('<svg')) saved.push('svg');
+      if (name.endsWith('.png') && new Uint8Array(await file.arrayBuffer())[0] === 137) saved.push('png');
+    }
+    return saved.sort();
+  })).toEqual(['png', 'svg']);
   await edit(page, ' again');
   await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
   expect(JSON.stringify(JSON.parse(await disk(page, 'lesson.ipynb')).cells[0].source)).toContain('# mine again');
@@ -266,4 +278,92 @@ pd.read_csv("data.csv").price.sum().item()
     return names.sort();
   });
   expect(files).toEqual(['data.csv', 'local.py', 'private.txt']);
+});
+
+test('browser Python saves nested outputs, refreshes nested inputs and keeps the notebook safe', async ({ page }) => {
+  test.skip(process.env.KNUTH_TEST_PYODIDE !== '1', 'Needs browser Python and pandas');
+  test.setTimeout(180_000);
+  await picker(page);
+  const url = course + '/outputs.py';
+  const body = `# %%
+import pandas as pd
+from pathlib import Path
+df = pd.read_csv("inputs/prices.csv")
+df.to_csv("results.csv", index=False)
+out = Path("reports/week1")
+out.mkdir(parents=True, exist_ok=True)
+df.to_csv(out / "table.csv", index=False)
+(out / "sample.bin").write_bytes(bytes([0, 255, len(df)]))
+print(df.price.sum())
+# %%
+Path("outputs.py").write_text("oops")
+# %%
+Path("results.csv").unlink()
+print("removed in Python")
+# %%
+Path("results.csv").write_text("from Python")
+# %%
+Path("partial.csv").write_text("incomplete")
+raise ValueError("stopped")
+# %%
+Path("link.csv").symlink_to("results.csv")
+print(Path("results.csv").read_text(), Path("partial.csv").exists())
+`;
+  await page.route(url, r => r.fulfill({ body, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(link(url));
+  await saveFolder(page);
+  const input = (csv: string) => page.evaluate(async text => {
+    const lab = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    const folder = await lab.getDirectoryHandle('inputs', { create: true });
+    const stream = await (await folder.getFileHandle('prices.csv', { create: true })).createWritable();
+    await stream.write(text);
+    await stream.close();
+  }, csv);
+  const run = async (i: number, result: RegExp) => {
+    await page.locator('.cm-content').nth(i).click();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(page.locator('pre.output').nth(i)).toHaveText(result, { timeout: 60000 });
+    await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
+  };
+  for (const [csv, sum] of [['price\n7\n11\n', '18'], ['price\n9\n12\n', '21']]) {
+    await input(csv);
+    await run(0, new RegExp('^' + sum + '$'));
+    expect(await disk(page, 'results.csv')).toEqual(csv);
+    const report = await page.evaluate(async () => {
+      const lab = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+      const folder = await (await lab.getDirectoryHandle('reports')).getDirectoryHandle('week1');
+      const file = async (name: string) => (await folder.getFileHandle(name)).getFile();
+      return [(await (await file('table.csv')).text()), [...new Uint8Array(await (await file('sample.bin')).arrayBuffer())]];
+    });
+    expect(report).toEqual([csv, [0, 255, 2]]);
+  }
+  await run(1, /Could not save.*outputs\.py/);
+  expect(await disk(page, 'outputs.py')).toContain('import pandas');
+  await run(2, /removed in Python/);
+  expect(await disk(page, 'results.csv')).toEqual('price\n9\n12\n');
+  // Simulate another application editing the file between import and save.
+  await page.evaluate(() => {
+    const prototype = FileSystemFileHandle.prototype;
+    const get = prototype.getFile;
+    let reads = 0;
+    prototype.getFile = async function () {
+      if (this.name === 'results.csv' && ++reads === 2) {
+        prototype.getFile = get;
+        const stream = await this.createWritable();
+        await stream.write('external edit');
+        await stream.close();
+      }
+      return get.call(this);
+    };
+  });
+  await run(3, /results\.csv.*changed on disk/);
+  expect(await disk(page, 'results.csv')).toBe('external edit');
+  await run(4, /ValueError: stopped/);
+  await run(5, /external edit False/);
+  expect(await page.evaluate(async () => {
+    const lab = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    const names = [];
+    for await (const name of lab.keys()) names.push(name);
+    return names.sort();
+  })).toEqual(['inputs', 'outputs.py', 'reports', 'results.csv']);
 });

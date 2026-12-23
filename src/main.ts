@@ -840,8 +840,7 @@ async function notebookJson(
   figures?: Record<string, string>,
 ): Promise<ConvertResult | null> {
   await whenReady();
-  // Browser copies have no figures folder. Merge the session's drawings
-  // into the .ipynb itself so the local file can travel on its own.
+  // Also embed drawings so the .ipynb can travel on its own.
   if (pythonInBrowser && !shell && !figures) {
     const refs = figureRefs(text);
     if (refs.length) {
@@ -1030,9 +1029,7 @@ function scheduleArtifacts(write: () => Promise<unknown>) {
   }, 300);
 }
 function syncArtifacts() {
-  // A course folder is for the student's notebook and local datasets.
-  // Keep figures in the .ipynb and leave unrelated project files alone.
-  if (fileManager?.courseCopy) return;
+  if (fileManager?.courseCopy && !fileManager.dir) return;
   if (fileManager?.path || (fileManager?.root && fileManager.inShell)) {
     // By path, the contract goes into the document's folder: written by
     // the kernel, or by the page through the shell.
@@ -1061,9 +1058,11 @@ function syncArtifacts() {
     }
     return;
   }
+  const dir = fileManager.dir;
   scheduleArtifacts(async () => {
+    if (dir !== fileManager.dir) return;
     const artifacts = await kernel.artifacts(shownFigures());
-    if (artifacts) await fileManager.writeArtifacts(artifacts.values, artifacts.figures);
+    if (artifacts && dir === fileManager.dir) await fileManager.writeArtifacts(artifacts.values, artifacts.figures);
   });
 }
 
@@ -1126,7 +1125,10 @@ const docView = new DocumentView(
 session = new Session(kernel, docView, {
   ready: () => kernelState === 'ready',
   showOnboarding: () => onboarding.show(),
-  hasFolder: () => !fileManager?.courseCopy && !!(fileManager?.path || (fileManager?.root && fileManager.inShell) || fileManager?.dir),
+  folderOutputs: () => {
+    if (fileManager?.courseCopy) return fileManager.dir ? 'figures' : null;
+    return fileManager?.path || (fileManager?.root && fileManager.inShell) || fileManager?.dir ? 'all' : null;
+  },
 });
 docView.decorate = (id, row) => session?.decorate(id, row);
 docView.onDocument = () => session?.documentChanged();
@@ -1469,13 +1471,13 @@ fileManager = new FileManager({
     : {}),
   onOpened: () => {
     reportFallback();
-    if (fileManager.root) {
+    if (fileManager.root || fileManager.dir) {
       docView.hydrateAll();
       return;
     }
     // A file the browser will not let the page write yet gets that offer
     // first (offerWrite), and this one once it is allowed.
-    if (!fileManager.dir && !fileManager.writeBlocked) {
+    if (!fileManager.writeBlocked) {
       toast(`Opened ${fileManager.name} — attach its folder to read local CSVs`, {
         label: 'Attach folder',
         run: attachProjectFolder,

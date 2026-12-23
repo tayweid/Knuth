@@ -127,8 +127,8 @@ export interface SessionHooks {
   ready(): boolean;
   /** The pill's click while the kernel is not ready. */
   showOnboarding(): void;
-  /** values.json and figs/ have a folder to go to. */
-  hasFolder(): boolean;
+  /** Course copies have figs/ without the values.json mirror. */
+  folderOutputs(): 'all' | 'figures' | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
@@ -1483,8 +1483,11 @@ export class Session {
    *  them. With none, nothing: the toast offers one (main.ts), and a
    *  "no folder yet" on every receipt was noise (Taylor, 2026-10-17). */
   private folderView(receipt: Receipt): HTMLElement | null {
+    const outputs = this.hooks.folderOutputs();
+    if (!outputs || receipt.scratch) return null;
     const folder = folderLine(receipt);
-    if ((!folder.values.length && !folder.figs.length) || receipt.scratch || !this.hooks.hasFolder()) return null;
+    if (outputs === 'figures') folder.values = [];
+    if (!folder.values.length && !folder.figs.length) return null;
     const line = el('div', 'r-folder');
     line.append(el('b', '', 'to the folder'));
     if (folder.values.length) line.append(' · values.json: ', el('code', '', folder.values.join(', ')));

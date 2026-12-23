@@ -35,7 +35,7 @@ export function offerCourseFolder(name: string, canPick: boolean, save: () => Pr
     <div><button type="button">Continue without saving</button><button type="button" autofocus></button></div>`;
   dialog.querySelector('h2')!.textContent = canPick ? `Save ${name}?` : `Download ${name}?`;
   dialog.querySelector('#course-detail')!.textContent = canPick
-    ? 'Choose a folder on this computer. Knuth will autosave your notebook there. Put CSV files in the same folder to read them by name.'
+    ? 'Choose a folder just for this exercise. Knuth autosaves your notebook, Python outputs and plots there. Your code can read and update CSVs by name, including in subfolders.'
     : 'Use desktop Chrome or Edge to autosave and read local CSVs. In this browser, download a new copy after making changes.';
   const error = dialog.querySelector<HTMLElement>('[role="alert"]')!;
   const [skip, choose] = dialog.querySelectorAll('button');

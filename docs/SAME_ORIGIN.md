@@ -387,8 +387,19 @@ to the dialog. Students who continue can pick a folder later with Save.
 Browsers without a directory picker offer a download and require another
 download after edits.
 
-Before each cell runs, browser Python checks the selected folder for
-top-level CSV and TSV files. It copies new or changed inputs into its
-working directory and removes deleted inputs. Switching folders clears
-the prior inputs. Python's filesystem changes stay in memory. Only the
-course notebook itself autosaves to disk.
+Before each cell runs, browser Python mirrors CSV and TSV files, visible
+subfolders and files it generated in this session. Skip hidden entries,
+`node_modules` and `__pycache__`. Switching folders clears the previous
+working tree. Cells run in order so each sees the previous cell's writes.
+
+After a successful run, copy new directories and changed regular files
+under the working directory to the selected folder. Keep deletions and
+symbolic links off disk. Refuse to overwrite a file that was never loaded
+(including the notebook) or whose size or modification time changed
+since the refresh. A failed cell's partial files are discarded on refresh.
+
+Course copies use Knuth's automatic SVG and PNG export in `figs/` and
+the same `.knuth-artifacts.json` ownership record as local projects.
+Keep plots from earlier exercises, leave unrelated drawings alone and
+skip the namespace export to `values.json`. Drawings also travel in the
+saved notebook.

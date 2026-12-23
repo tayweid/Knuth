@@ -130,11 +130,26 @@ copy. You can also **Continue without saving** and use **Save…** later.
 Browsers without folder access offer a download. Download again after
 further edits.
 
-Drop `data.csv` next to your saved notebook and run
-`pd.read_csv("data.csv")`. Knuth checks the folder for CSV and TSV files
-before each cell runs. After changing a file, rerun the cell that reads
-it. Subfolders are skipped. Files you create with Python stay in the
-browser session.
+Use a dedicated exercise folder. Python can read and update CSV and TSV
+files in that folder and its subfolders. Drop `data.csv` next to your
+saved notebook, then try this in a cell.
+
+```python
+from pathlib import Path
+import pandas as pd
+
+df = pd.read_csv("data.csv")
+df.to_csv("results.csv", index=False)
+Path("reports").mkdir(exist_ok=True)
+df.describe().to_csv("reports/summary.csv")
+```
+
+Knuth refreshes inputs before each cell. After changing a file, rerun
+the cell that reads it. Use `pd.read_csv("inputs/data.csv")` for a file
+in an `inputs` subfolder. On a successful run, Knuth saves regular files
+you write with relative paths and puts plots in `figs/` as SVG and PNG.
+Deleting a file in Python leaves the copy on disk alone. Hidden folders
+and files are skipped. Without folder access, outputs stay in the tab.
 
 To continue another day, use **Open** to reopen your local file. The
 course link always gives you a fresh copy. Knuth doesn't upload your work
@@ -146,7 +161,8 @@ work with `pd.read_csv` using their full HTTPS URL.
 When a code cell runs, Knuth writes what it named into the document's
 folder:
 
-- Numbers, strings, lists and dicts go into `values.json`.
+- Numbers, strings, lists and dicts go into `values.json`. Course copies
+  in the browser skip this file.
 - Knuth saves each figure as SVG and PNG in `figs/`. For example,
   `growth, ax = plt.subplots()` makes `growth.svg` and `growth.png`.
 - A bare `plt.plot(...)` gets a name based on the drawing, such as

@@ -1501,7 +1501,7 @@ export class FileManager {
       return true;
     };
     try {
-      await writeContract('', values, figures, {
+      await writeContract('', this.course ? null : values, figures, {
         read: async (path) => {
           const { dir, file } = await target(path);
           try {
@@ -1536,7 +1536,7 @@ export class FileManager {
       });
     } catch (e) {
       console.warn('Contract write failed', e);
-      this.hooks.message('Could not write to the project folder');
+      this.hooks.message(`Could not save project files. ${e instanceof Error ? e.message : e}`);
     }
   }
 
