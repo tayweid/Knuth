@@ -367,3 +367,63 @@ print(Path("results.csv").read_text(), Path("partial.csv").exists())
     return names.sort();
   })).toEqual(['inputs', 'outputs.py', 'reports', 'results.csv']);
 });
+
+test('a fresh PWA window reconnects the exact saved notebook and folder from a file launch', async ({ page, context, baseURL }) => {
+  test.skip(process.env.KNUTH_TEST_PYODIDE !== '1', 'Needs browser Python');
+  test.setTimeout(150_000);
+  await picker(page);
+  const url = course + '/lab.ipynb';
+  const source = 'import csv\nvalue = next(csv.DictReader(open("data.csv")))["price"]\nwith open("result.csv", "w") as out:\n    out.write(value)\nprint(value)';
+  const notebook = { nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: 'one', cell_type: 'code', source, metadata: {}, outputs: [], execution_count: null },
+  ] };
+  await page.route(url, route => route.fulfill({ json: notebook, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(link(url));
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60000 });
+  await saveFolder(page);
+  await page.close();
+
+  // A new window has no tab snapshot or course URL. Deliver only the
+  // notebook handle through the launch queue, just as Chrome does.
+  const app = await context.newPage();
+  await app.addInitScript(() => {
+    window.showDirectoryPicker = async () => { throw new Error('Unexpected folder picker'); };
+    const root = navigator.storage.getDirectory();
+    Object.defineProperty(window, 'launchQueue', { value: {
+      async setConsumer(consume: (params: { files: FileSystemFileHandle[] }) => void) {
+        const lab = await (await root).getDirectoryHandle('Lab');
+        const csv = await lab.getFileHandle('data.csv', { create: true });
+        const stream = await csv.createWritable();
+        await stream.write('price\n76\n');
+        await stream.close();
+        consume({ files: [await lab.getFileHandle('lab.ipynb')] });
+      },
+    } });
+  });
+  await app.goto(baseURL + '/?python=browser');
+  await expect(app.locator('#file-name')).toHaveText('lab.ipynb', { timeout: 60000 });
+  await expect(app.locator('#doc-folder')).toHaveText('Lab');
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  await app.locator('.cm-content').first().click();
+  await app.keyboard.press('ControlOrMeta+Enter');
+  await expect(app.locator('pre.output').first()).toHaveText('76');
+  await expect(app.locator('#doc-pod')).toHaveClass(/doc-saved/);
+  expect(await disk(app, 'result.csv')).toBe('76');
+  expect(JSON.stringify(JSON.parse(await disk(app, 'lab.ipynb')).cells[0].outputs)).toContain('76');
+
+  // Chrome can keep the handle but require a click to renew the grant.
+  await app.addInitScript(() => {
+    let allowed = false;
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => allowed ? 'granted' : 'prompt';
+    FileSystemDirectoryHandle.prototype.requestPermission = async () => {
+      allowed = navigator.userActivation.isActive;
+      return allowed ? 'granted' : 'denied';
+    };
+  });
+  await app.goto('about:blank');
+  await app.goto(baseURL + '/?python=browser');
+  await expect(app.locator('#kernel-status')).toHaveText('Pyodide', { timeout: 60000 });
+  await app.locator('#toast').getByRole('button', { name: 'Allow' }).click();
+  await expect(app.locator('#doc-save')).toBeHidden();
+  await expect(app.locator('#doc-folder')).toHaveText('Lab');
+});

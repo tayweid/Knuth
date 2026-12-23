@@ -750,7 +750,9 @@ const kernel = makeKernel((state, resumed) => {
       // Genuinely fresh process behind us (restart, grace expired, …).
       docView.markAllStale();
       session?.restarted();
-      toast('Kernel session reset');
+      // Opening an .ipynb can finish before its Python restart. Keep
+      // the button for reconnecting a folder or restoring write access.
+      if (toastEl.hidden || !toastEl.querySelector('button')) toast('Kernel session reset');
     }
     hadSession = true;
     void session?.refresh();
@@ -1486,7 +1488,7 @@ fileManager = new FileManager({
   },
 });
 
-void (async () => {
+const documentReady = (async () => {
   const params = new URLSearchParams(location.search);
   const source = params.get('url');
   if (source !== null && pythonInBrowser && !shell && !openParam) {
@@ -1665,7 +1667,9 @@ window.launchQueue?.setConsumer((params) => {
     // The folder offer rides the shared onOpened hook (a launched file
     // handle can't reach its parent; the picker startIn points there).
     const handle = file as FileSystemFileHandle;
-    void fileManager.loadHandle(handle).catch((e) => {
+    // A queued launch wins even if the previous tab snapshot is still
+    // reconnecting its own file and folder in IndexedDB.
+    void documentReady.then(() => fileManager.loadHandle(handle)).catch((e) => {
       console.warn('Launched file failed to open', e);
       toast('Could not open the launched file — try again');
     });

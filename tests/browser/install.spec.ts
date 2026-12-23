@@ -42,7 +42,11 @@ test('hosted Knuth offers installation once, with the normal app home as its sta
     return { ...data, launch: new URL(data.start_url, element.href).href };
   });
   expect(info).toMatchObject({ name: 'Knuth', display: 'standalone', launch: site + '/' });
-  expect(info.file_handlers).toBeUndefined();
+  expect(info.file_handlers).toEqual([{
+    action: './',
+    accept: { 'application/x-ipynb+json': ['.ipynb'] },
+    launch_type: 'multiple-clients',
+  }]);
   await offer(page);
   const button = page.locator('#toast').getByRole('button', { name: 'Install' });
   await expect(button).toBeVisible();

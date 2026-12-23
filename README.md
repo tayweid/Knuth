@@ -151,8 +151,15 @@ you write with relative paths and puts plots in `figs/` as SVG and PNG.
 Deleting a file in Python leaves the copy on disk alone. Hidden folders
 and files are skipped. Without folder access, outputs stay in the tab.
 
-To continue another day, use **Open** to reopen your local file. The
-course link always gives you a fresh copy. Knuth doesn't upload your work
+To continue another day, open the saved notebook. If you installed
+the public Knuth app from desktop Chrome, use **Open With → Knuth** on
+the `.ipynb` file. Set Knuth as the default for `.ipynb` to double-click
+it next time. You can also use **Open** or **Recent** in Knuth.
+
+Use the same browser profile. Knuth reconnects the folder you chose
+when you saved. If asked, click **Allow** to restore access or **Attach
+folder** to select it again. Rerun cells to recreate Python variables.
+The course link always gives you a fresh copy. Knuth doesn't upload your work
 or require a Drive account. Course CSVs under `/data/` on either site
 work with `pd.read_csv` using their full HTTPS URL.
 

@@ -6,6 +6,13 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": { "application/x-ipynb+json": [".ipynb"] },
+      "launch_type": "multiple-clients"
+    }
+  ],
   "background_color": "#18181a",
   "theme_color": "#18181a",
   "icons": [

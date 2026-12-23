@@ -186,21 +186,27 @@ Consequences to design around:
   installed app. A port collision does not degrade it; it makes it a
   different app that needs reinstalling. The engine should own 5197 firmly
   and fail loudly rather than silently drifting to another port.
-- **`.py` is contested.** Only one installed app can be the default handler.
-  If the hosted build stays installable, it competes with the local one for
-  every double-click.
+- **`.py` is contested.** Leave it to the local version and the user's
+  existing editor.
 
 Updated 2026-12-23. Both browser versions can install. The public site
 runs Python in the browser and uses `hosted.webmanifest`, which opens
-Knuth at its home page and leaves OS file associations alone. Only the
-local engine's manifest declares file handlers. The desktop shell loads
-neither manifest.
+Knuth at its home page and registers only `.ipynb`. Each selected notebook
+opens in a separate window. The local engine's manifest retains its
+broader file types. The desktop shell loads neither manifest.
+
+The launch queue supplies a file handle. Wait for session restoration
+before loading that file so an old snapshot cannot win the race. Use
+the same file identity checks as Open to reconnect a remembered folder.
+When Chrome requires another grant, keep the Allow button visible through
+the kernel restart. A new file in an unknown directory requires a separate
+folder selection.
 
 When the browser offers installation, the Recent menu shows Install Knuth.
 A one-time chip offers the same action. It waits for the student to
 finish the opening save dialog and leaves any active message in place.
 
-## Who receives the double-click
+## Who receives the double-click with the local engine
 
 A web page cannot start a program; that is the one thing browsers exist to
 prevent. So the installed PWA can open on a double-click but can never start
