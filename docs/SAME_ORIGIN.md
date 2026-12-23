@@ -197,8 +197,8 @@ local engine's manifest declares file handlers. The desktop shell loads
 neither manifest.
 
 When the browser offers installation, the Recent menu shows Install Knuth.
-A one-time chip offers the same action. It waits for a linked exercise to
-open and leaves any first-edit save prompt in place.
+A one-time chip offers the same action. It waits for the student to
+finish the opening save dialog and leaves any active message in place.
 
 ## Who receives the double-click
 
@@ -379,9 +379,16 @@ grant, even for the same filename. Drop the link parameter after opening so
 that reloading the tab restores the student's work. The ordinary tab
 snapshot is temporary. The durable copy is the file the student chooses.
 
-On the first edit, use the existing toast with “Save a copy to this
-computer?” and Save and Later buttons. Running a cell alone can update
-outputs without asking. Save opens the browser's file picker during the
-click. Only a successful write attaches the file for autosave. Later and
-Cancel keep the edits and the toolbar's Save button. Browsers without
-a writable picker offer a download and require another download after edits.
+When a course link opens, offer Save and Continue without saving before
+the first edit. Save opens the browser's directory picker during the click.
+Write a new copy immediately, numbering it if the filename is taken.
+Only a successful write attaches the file for autosave. Cancel returns
+to the dialog. Students who continue can pick a folder later with Save.
+Browsers without a directory picker offer a download and require another
+download after edits.
+
+Before each cell runs, browser Python checks the selected folder for
+top-level CSV and TSV files. It copies new or changed inputs into its
+working directory and removes deleted inputs. Switching folders clears
+the prior inputs. Python's filesystem changes stay in memory. Only the
+course notebook itself autosaves to disk.

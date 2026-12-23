@@ -21,6 +21,7 @@
 // memory buffer and cross-origin isolation, which a static host does not
 // offer; `interrupt()` reports that rather than pretending.
 
+import { DataFolder, type BrowserFS } from './data-folder.ts';
 import { COURSE_ORIGINS } from '../course-link.ts';
 import type {
   Artifacts,
@@ -71,10 +72,7 @@ interface PyodideApi {
   loadPackagesFromImports(code: string): Promise<void>;
   pyimport(name: string): unknown;
   globals: { set(name: string, value: unknown): void };
-  FS: {
-    mkdirTree(path: string): void;
-    writeFile(path: string, data: string, opts?: { encoding: string }): void;
-  };
+  FS: BrowserFS;
 }
 
 type ServerEvent = Record<string, unknown> & { type: string; id?: number };
@@ -193,6 +191,7 @@ def knuth_to_notebook(text, base, figures):
 `;
 
 export class PyodideKernel implements Kernel {
+  private data = new DataFolder();
   private pyodide: PyodideApi | null = null;
   private micropip: Micropip | null = null;
   /** Requirements already installed this session, and the preamble text
@@ -211,6 +210,7 @@ export class PyodideKernel implements Kernel {
   constructor(
     private onStatus?: (status: KernelStatus, resumed?: boolean) => void,
     private listeners: KernelListeners = {},
+    private folder: () => FileSystemDirectoryHandle | null = () => null,
   ) {
     this.onStatus?.('connecting');
     this.ready = this.boot().then(
@@ -425,6 +425,14 @@ export class PyodideKernel implements Kernel {
     const id = this.nextId++;
     if (opts?.preamble !== undefined) await this.provideHeader(opts.preamble, id, handlers);
     await this.providePackages(code, id, handlers);
+    const dir = this.folder();
+    try {
+      await this.data.refresh(this.pyodide.FS, dir);
+      if (dir !== this.folder()) throw new Error('The folder changed. Run the cell again.');
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      return { ok: false, result: null, traceback: `Could not refresh local data. ${why}` };
+    }
     return new Promise<RunOutcome>((resolve) => {
       this.runs.set(id, { handlers, resolve });
       void this.send({ type: 'run', id, code, scratch: opts?.scratch ?? false }).catch(

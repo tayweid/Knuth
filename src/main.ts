@@ -25,7 +25,7 @@ import { DocumentView } from './document-view.ts';
 import { plainGrammarFor } from './plain-file.ts';
 import { delimiterFor } from './format/csv.ts';
 import { serializeDocument, type KnuthDocument } from './format/percent.ts';
-import { courseFile } from './course-link.ts';
+import { courseFile, offerCourseFolder } from './course-link.ts';
 import { DEFAULT_DOC_NAME, FileManager, basename, dirname, isCellDocument, isNotebook, isWorkbook } from './file-manager.ts';
 import { figureRefs, unnamedFigures } from './artifacts.ts';
 import { Session } from './session.ts';
@@ -247,7 +247,7 @@ function progress(text: string) {
 function toast(
   text: string,
   action?: { label: string; run: () => void; id?: string },
-  options: { stay?: boolean; later?: boolean } = {},
+  options: { stay?: boolean } = {},
 ) {
   toastEl.classList.remove('working');
   toastEl.textContent = text;
@@ -260,13 +260,6 @@ function toast(
       action.run();
     });
     toastEl.append(' ', btn);
-    if (options.later) {
-      const later = document.createElement('button');
-      later.className = 'save-later';
-      later.textContent = 'Later';
-      later.onclick = () => { toastEl.hidden = true; };
-      toastEl.append(later);
-    }
   }
   toastEl.hidden = false;
   clearTimeout(toastTimer);
@@ -299,7 +292,6 @@ for (const id of ['open-tile', 'new-window', 'export-tile', 'doc-save']) $(id).a
 $('open-tile').addEventListener('click', () => void fileManager.open());
 $('new-window').addEventListener('click', () => void window.open(location.pathname, '_blank'));
 function saveDocument() {
-  if (toastEl.querySelector('.save-later')) toastEl.hidden = true;
   void fileManager.save();
 }
 $('doc-save').addEventListener('click', saveDocument);
@@ -385,16 +377,16 @@ const onboarding = new Onboarding(
 // working and the browser says it can be installed.
 const INSTALL_OFFERED = 'knuth-install-offered';
 function offerInstall() {
-  if (installItem.hidden || document.body.inert || localStorage.getItem(INSTALL_OFFERED)) return;
+  if (installItem.hidden || document.body.inert || $('course-folder') || localStorage.getItem(INSTALL_OFFERED)) return;
   window.setTimeout(() => {
     // The student may have started editing or installed from the address
     // bar during the delay. Never replace a Save or permission prompt.
-    if (installItem.hidden || !toastEl.hidden || localStorage.getItem(INSTALL_OFFERED)) return;
+    if (installItem.hidden || $('course-folder') || !toastEl.hidden || localStorage.getItem(INSTALL_OFFERED)) return;
     localStorage.setItem(INSTALL_OFFERED, '1');
     toast('Install Knuth for its own icon and window', {
       id: 'install-chip', label: 'Install', run: () => installItem.click(),
     });
-  }, 1200);
+  }, toastEl.hidden ? 1200 : 3000);
 }
 window.addEventListener('beforeinstallprompt', offerInstall);
 function hideInstallOffer() {
@@ -642,7 +634,7 @@ function makeKernel(onState: OnState): Kernel {
     });
   }
   const pending = import('./kernel/pyodide-kernel.ts').then(
-    ({ PyodideKernel }) => new PyodideKernel(onState, listeners),
+    ({ PyodideKernel }) => new PyodideKernel(onState, listeners, () => shell ? null : fileManager?.dir ?? null),
   );
   return new LazyKernel(pending, onState);
 }
@@ -1038,9 +1030,9 @@ function scheduleArtifacts(write: () => Promise<unknown>) {
   }, 300);
 }
 function syncArtifacts() {
-  // Saving a course copy grants only that file. Running an exercise
-  // should never ask for a second grant to write project sidecars.
-  if (fileManager?.courseCopy && !fileManager.dir) return;
+  // A course folder is for the student's notebook and local datasets.
+  // Keep figures in the .ipynb and leave unrelated project files alone.
+  if (fileManager?.courseCopy) return;
   if (fileManager?.path || (fileManager?.root && fileManager.inShell)) {
     // By path, the contract goes into the document's folder: written by
     // the kernel, or by the page through the shell.
@@ -1112,8 +1104,8 @@ async function loadFigureFromDir(path: string): Promise<string | null> {
 const docView = new DocumentView(
   $('sheet'),
   kernel,
-  (reason) => {
-    fileManager?.noteChange(reason);
+  () => {
+    fileManager?.noteChange();
     reportUnsaved();
   },
   syncArtifacts,
@@ -1134,7 +1126,7 @@ const docView = new DocumentView(
 session = new Session(kernel, docView, {
   ready: () => kernelState === 'ready',
   showOnboarding: () => onboarding.show(),
-  hasFolder: () => !!(fileManager?.path || (fileManager?.root && fileManager.inShell) || fileManager?.dir),
+  hasFolder: () => !fileManager?.courseCopy && !!(fileManager?.path || (fileManager?.root && fileManager.inShell) || fileManager?.dir),
 });
 docView.decorate = (id, row) => session?.decorate(id, row);
 docView.onDocument = () => session?.documentChanged();
@@ -1312,7 +1304,6 @@ async function afterInstall(result: { restart?: boolean }, cell: FailedCell) {
 
 function repaintName() {
   const label = $('file-name');
-  if (!fileManager.courseCopy && toastEl.querySelector('.save-later')) toastEl.hidden = true;
   // The name's own text is exactly the name (a rename's input replaces it
   // while it is open).
   if (!label.querySelector('input')) label.textContent = fileManager.name;
@@ -1413,7 +1404,7 @@ function offerWrite() {
             toast(fileManager.autosave ? `Saving to ${name} as you type` : `Knuth can save to ${name}`);
             return;
           }
-          toast(`Saving to ${name} — attach its folder for values.json and figs/`, {
+          toast(`Saving to ${name} — attach its folder to read local CSVs`, {
             label: 'Attach folder',
             run: attachProjectFolder,
           });
@@ -1450,18 +1441,6 @@ fileManager = new FileManager({
   notebookJson,
   showDoc: showDocument,
   onSaveBlocked: offerWrite,
-  onFirstEdit: () => {
-    // Structural edits can also announce Undo in this same event.
-    queueMicrotask(() => {
-      if (!fileManager.courseCopy || fileManager.handle) return;
-      const picker = fileManager.canPickCopy;
-      toast(
-        picker ? 'Save a copy to this computer?' : 'Download a copy? This browser can’t autosave to a file.',
-        { label: picker ? 'Save…' : 'Download', run: () => void fileManager.save() },
-        { stay: true, later: true },
-      );
-    });
-  },
   onDiskChange: (doc) => {
     // Same document, fresh from disk (knuth run receipts, an outside
     // editor, a rewind): replace in place and keep the session — restarting
@@ -1497,7 +1476,7 @@ fileManager = new FileManager({
     // A file the browser will not let the page write yet gets that offer
     // first (offerWrite), and this one once it is allowed.
     if (!fileManager.dir && !fileManager.writeBlocked) {
-      toast(`Opened ${fileManager.name} — attach its folder for values.json and figs/`, {
+      toast(`Opened ${fileManager.name} — attach its folder to read local CSVs`, {
         label: 'Attach folder',
         run: attachProjectFolder,
       });
@@ -1511,8 +1490,10 @@ void (async () => {
   if (source !== null && pythonInBrowser && !shell && !openParam) {
     document.body.inert = true;
     progress('Opening notebook…');
+    let opened = false;
     try {
       await fileManager.openCourse(await courseFile(source));
+      opened = true;
       toastEl.hidden = true;
     } catch (error) {
       if (!(await fileManager.restoreSession())) fileManager.newDoc();
@@ -1524,8 +1505,9 @@ void (async () => {
       params.delete('url');
       history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
     }
-    if (fileManager.writeBlocked) offerWrite();
-    else offerInstall();
+    if (opened) {
+      offerCourseFolder(fileManager.name, fileManager.canPickCopy, () => fileManager.saveCopy(), offerInstall);
+    } else if (fileManager.writeBlocked) offerWrite();
     return;
   }
   const restored = await fileManager.restoreSession();
@@ -1623,7 +1605,7 @@ $('restart').addEventListener('click', () => {
 window.addEventListener(
   'keydown',
   (e) => {
-    if (document.body.inert || !(e.metaKey || e.ctrlKey)) return;
+    if (document.body.inert || $('course-folder') || !(e.metaKey || e.ctrlKey)) return;
     const key = e.key.toLowerCase();
     if (key === 's') {
       e.preventDefault();

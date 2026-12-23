@@ -1,8 +1,8 @@
-import{A as e,a as t,t as n}from"./index-BITAG01S.js";var r=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function i(e){let t=[];for(let n of e.split(`
-`)){let e=r.exec(n);if(e)for(let n of e[1].split(/\s+/))n&&!n.startsWith(`-`)&&!t.includes(n)&&t.push(n)}return t}var a=`from .session import Session
+import{A as e,a as t,t as n}from"./index-CmDAmOY-.js";var r=`/knuth-data`,i=class{current=null;files=new Map;home=``;remove(e,t){let n=r+`/`+t;e.analyzePath(n).exists&&e.unlink(n),this.files.delete(t)}async refresh(e,t){if(this.current!==t){for(let t of this.files.keys())this.remove(e,t);this.current||(this.home=e.cwd()),t&&e.mkdirTree(r),e.chdir(t?r:this.home),this.current=t}if(!t)return;let n=new Set(this.files.keys());for await(let i of t.values()){let t=i.name;if(i.kind!==`file`||!/\.(csv|tsv)$/i.test(t))continue;let a=await i.getFile();n.delete(t);let o=this.files.get(t),s=r+`/`+t;o&&o.lastModified===a.lastModified&&o.size===a.size&&e.analyzePath(s).exists||(e.writeFile(s,new Uint8Array(await a.arrayBuffer())),this.files.set(t,a))}for(let t of n)this.remove(e,t)}},a=/^\s*#%?\s*[%!]\s*pip\s+install\s+(.+?)\s*$/;function o(e){let t=[];for(let n of e.split(`
+`)){let e=a.exec(n);if(e)for(let n of e[1].split(/\s+/))n&&!n.startsWith(`-`)&&!t.includes(n)&&t.push(n)}return t}var s=`from .session import Session
 
 __all__ = ["Session"]
-`,o=`"""Safe names and ownership metadata for generated project artifacts."""
+`,c=`"""Safe names and ownership metadata for generated project artifacts."""
 
 import hashlib
 import json
@@ -119,7 +119,7 @@ def owned_figures(raw):
 
 def owned_figure_names(raw):
     return owned_figures(raw)[0]
-`,s=`"""Code completion against the live session: what fits at the cursor.
+`,l=`"""Code completion against the live session: what fits at the cursor.
 
 Jedi when it is importable — what IPython, Jupyter and Spyder use; it reads
 the live namespace (\`jedi.Interpreter\`), so after \`df.\` it knows \`df\` is a
@@ -216,7 +216,7 @@ def _kind(value):
     if callable(value):
         return "function"
     return "instance"
-`,c=`"""Writing the folder contract: values.json, paired SVG and PNG files, and the
+`,u=`"""Writing the folder contract: values.json, paired SVG and PNG files, and the
 ownership manifest, atomically and in one place.
 
 Two producers share this: \`knuth run\` (runner.py) regenerates the contract
@@ -326,7 +326,7 @@ def write_contract(root, values, figures, extra=()):
         for temporary, _ in staged:
             temporary.unlink(missing_ok=True)
         staged_manifest.unlink(missing_ok=True)
-`,l=`"""The document's environment: a PEP 723 header, built and run by uv.
+`,d=`"""The document's environment: a PEP 723 header, built and run by uv.
 
 The header is the truth (ENVIRONMENT.md). This module reads it, creates it
 for a new document, asks uv for the environment it describes, and makes the
@@ -989,7 +989,7 @@ def ensure_tools():
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode == 0
-`,u=`"""Jupyter notebooks as documents: .ipynb read as percent text, and written back.
+`,f=`"""Jupyter notebooks as documents: .ipynb read as percent text, and written back.
 
 The page edits one thing, percent-format text (percent.py). A notebook is
 that text in another container, so it is translated at the file's edge and
@@ -1544,7 +1544,7 @@ def import_files(files, echo=print):
         note = f", {commented} line(s) commented out" if commented else ""
         echo(f"{path.name} -> {target.name} ({len(doc.cells)} cells{note})")
     return 1 if failed else 0
-`,d=`"""Named resource limits at Knuth's browser/kernel trust boundaries.
+`,p=`"""Named resource limits at Knuth's browser/kernel trust boundaries.
 
 These defaults are intentionally generous for interactive analysis while
 bounding unauthenticated frames, live subprocesses, and data retained by the
@@ -1586,7 +1586,7 @@ MAX_NOTEBOOK_BYTES = 64 * 1024 * 1024
 # An Excel workbook is a zip read one sheet at a time (workbook.py), and the
 # sheet's text is held to MAX_DOCUMENT_BYTES; this bounds the file itself.
 MAX_WORKBOOK_BYTES = 32 * 1024 * 1024
-`,f=`"""Percent-format (.py) document model — Python port of src/format/percent.ts,
+`,m=`"""Percent-format (.py) document model — Python port of src/format/percent.ts,
 same semantics, kept honest by round-tripping the same corpus in tests.
 
 Cells open with "# %%" ("#%%" tolerated, marker preserved verbatim);
@@ -1729,7 +1729,7 @@ def set_output(cell, text):
     cell.output = [
         OUTPUT_PREFIX if line == "" else f"{OUTPUT_PREFIX} {line}" for line in text.split("\\n")
     ]
-`,p=`"""The live session: a persistent namespace that runs cells REPL-style.
+`,h=`"""The live session: a persistent namespace that runs cells REPL-style.
 
 Used in-process by \`knuth run\` (Milestone 5) and by the kernel subprocess
 behind the WebSocket server (this milestone). Holds no I/O of its own —
@@ -2250,7 +2250,7 @@ class Session:
         while tb is not None and tb.tb_frame.f_code.co_filename != "<cell>":
             tb = tb.tb_next
         return "".join(traceback.format_exception(type(e), e, tb))
-`,m=`"""Kernel subprocess: line-delimited JSON on stdin/stdout around a Session.
+`,g=`"""Kernel subprocess: line-delimited JSON on stdin/stdout around a Session.
 
 Run as \`python -m knuth.kernel\` by the server, never directly by users.
 User code's stdout/stderr are redirected into \`stream\` events; the real
@@ -2601,7 +2601,7 @@ def main():
 
 if __name__ == "__main__":
     main()
-`,h=`https://cdn.jsdelivr.net/pyodide/v0.29.5/full/`,g=`
+`,_=`https://cdn.jsdelivr.net/pyodide/v0.29.5/full/`,v=`
 import json, sys
 import knuth.kernel as kernel_module
 from knuth.kernel import Session, _StreamOut, handle_request
@@ -2710,5 +2710,5 @@ def knuth_convert(raw):
 def knuth_to_notebook(text, base, figures):
     from knuth.ipynb import document_to_notebook
     return document_to_notebook(text, base, json.loads(figures) if figures else None)
-`,_=class{onStatus;listeners;pyodide=null;micropip=null;installed=new Set;lastPreamble=null;ready;closed=!1;booted=!1;root=null;nextId=1;runs=new Map;waiters=new Map;constructor(e,t={}){this.onStatus=e,this.listeners=t,this.onStatus?.(`connecting`),this.ready=this.boot().then(()=>{this.booted=!0,this.onStatus?.(`ready`,!1)},e=>{console.error(`Pyodide failed to start`,e),this.onStatus?.(`kernel_failed`)})}async boot(){let{loadPyodide:e}=await t(async()=>{let{loadPyodide:e}=await import(`${h}pyodide.mjs`);return{loadPyodide:e}},[],import.meta.url),n=await e({indexURL:h});n.FS.mkdirTree(`/lib/knuth`);let r=[[`__init__.py`,a],[`artifacts.py`,o],[`complete.py`,s],[`contract.py`,c],[`env.py`,l],[`ipynb.py`,u],[`limits.py`,d],[`percent.py`,f],[`session.py`,p],[`kernel.py`,m]];for(let[e,t]of r)n.FS.writeFile(`/lib/knuth/${e}`,t,{encoding:`utf8`});n.runPython(`import sys; sys.path.insert(0, "/lib")`),n.globals.set(`_knuth_emit`,e=>this.receive(e)),n.runPython(g);try{await n.loadPackage(`micropip`),this.micropip=n.pyimport(`micropip`)}catch(e){console.warn(`micropip is unavailable; PyPI packages cannot be installed`,e)}this.pyodide=n}async providePackages(e,t,n){let r=this.pyodide;try{await r.loadPackagesFromImports(e)}catch(e){console.warn(`Could not preload packages for this cell`,e)}if(!this.micropip)return;for(let n of i(e))await this.micropipInstall(n,t);let a=[];try{r.globals.set(`_knuth_code`,e),a=JSON.parse(String(r.runPython(`knuth_missing_imports(_knuth_code)`)))}catch(e){console.warn(`Could not inspect imports`,e)}for(let e of a)await this.micropipInstall(e,t)}async provideHeader(e,t,n){if(!this.micropip||e===this.lastPreamble)return;this.lastPreamble=e;let r=this.pyodide,i;try{r.globals.set(`_knuth_preamble`,e),i=JSON.parse(String(r.runPython(`knuth_header_requirements(_knuth_preamble)`)))}catch(e){console.warn(`Could not read the document header`,e);return}i.error&&n?.onStream?.(`stderr`,`${i.error}
-`);for(let e of i.dependencies??[])await this.micropipInstall(e,t)}async micropipInstall(e,t){if(this.installed.has(e))return;let n=this.pyodide,r=e.split(/[<>=!~\[; ]/)[0],i;this.listeners.onDependency?.({id:t,state:`installing`,module:r,distribution:e});try{n.globals.set(`_knuth_requirement`,e),i=String(await n.runPythonAsync(`await knuth_install(_knuth_requirement)`))}catch(e){i=String(e?.message||e)}i?this.listeners.onDependency?.({id:t,state:`failed`,module:r,distribution:e,error:i}):(this.installed.add(e),this.listeners.onDependency?.({id:t,state:`installed`,module:r,distribution:e}))}get isReady(){return this.booted&&!this.closed}receive(t){let n;try{n=JSON.parse(t)}catch{return}let r=typeof n.id==`number`?n.id:null;n.type===`stream`&&r!==null?this.runs.get(r)?.handlers?.onStream?.(n.which,String(n.text??``)):n.type===`figures`&&r!==null?this.runs.get(r)?.handlers?.onFigures?.(n.svgs??[],n.named??[],n.drawn??[]):n.type===`done`&&r!==null?(this.runs.get(r)?.resolve({ok:!0,result:n.result??null,traceback:null,bound:e(n.bound)}),this.runs.delete(r)):n.type===`error`&&r!==null?(this.runs.get(r)?.resolve({ok:!1,result:null,traceback:String(n.traceback??`error`)}),this.runs.delete(r)):r!==null&&this.waiters.has(r)&&(this.waiters.get(r)(n),this.waiters.delete(r))}async send(e){if(await this.ready,this.closed||!this.pyodide)return;let t=this.pyodide;t.globals.set(`_knuth_request`,JSON.stringify(e)),await t.runPythonAsync(`knuth_handle(_knuth_request)`)}async ask(e,t,n){if(await this.ready,this.closed||!this.pyodide)return n;let r=this.nextId++;return new Promise(i=>{this.waiters.set(r,e=>i(e.type===`protocol_error`?n:t(e))),this.send({...e,id:r}).catch(()=>{this.waiters.delete(r),i(n)})})}async run(e,t,n){if(await this.ready,this.closed||!this.pyodide)return{ok:!1,result:null,traceback:`Python is not running`};let r=this.nextId++;return n?.preamble!==void 0&&await this.provideHeader(n.preamble,r,t),await this.providePackages(e,r,t),new Promise(i=>{this.runs.set(r,{handlers:t,resolve:i}),this.send({type:`run`,id:r,code:e,scratch:n?.scratch??!1}).catch(e=>{this.runs.delete(r),i({ok:!1,result:null,traceback:String(e)})})})}interrupt(){console.warn(`Interrupt is not available in the browser preview.`)}async restart(e,t){if(await this.ready,this.closed||!this.pyodide)return;this.lastPreamble=null;let n=this.nextId++;await new Promise(e=>{this.waiters.set(n,()=>e()),this.send({type:`restart`,id:n}).catch(()=>e())}),this.onStatus?.(`ready`,!1)}jediLoading=null;async complete(e,t){return await this.ready,this.closed||!this.pyodide?null:(this.jediLoading??=this.pyodide.loadPackage(`jedi`).catch(()=>void 0),this.ask({type:`complete`,code:e,offset:t},e=>({start:Number(e.start??t),items:e.items??[]}),null))}namespace(){return this.ask({type:`namespace`},e=>e.vars??[],[])}artifacts(e){return this.ask({type:`artifacts`,...e?{figures:e}:{}},e=>({values:e.values??{},figures:e.figures??{}}),null)}table(e,t=0,n=100){return this.ask({type:`table`,name:e,offset:t,limit:n},e=>e,null)}figure(e){return this.ask({type:`figure`,name:e},e=>e,null)}async convert(e){if(await this.ready,this.closed||!this.pyodide)return null;this.pyodide.globals.set(`_knuth_notebook`,e);try{let e=await this.pyodide.runPythonAsync(`knuth_convert(_knuth_notebook)`);return JSON.parse(String(e))}catch(e){return{error:String(e)}}}async toNotebook(e,t,n){if(await this.ready,this.closed||!this.pyodide)return null;this.pyodide.globals.set(`_knuth_document`,e),this.pyodide.globals.set(`_knuth_notebook`,t??void 0),this.pyodide.globals.set(`_knuth_figures`,n?JSON.stringify(n):void 0);try{return{text:String(await this.pyodide.runPythonAsync(`knuth_to_notebook(_knuth_document, _knuth_notebook, _knuth_figures)`))}}catch(e){return{error:String(e)}}}async openPath(e){return null}async savePath(e,t){return null}async statPath(e){return null}async renamePath(e,t){return null}async persist(){return null}close(){this.closed=!0}};export{_ as PyodideKernel};
+`,y=class{onStatus;listeners;folder;data=new i;pyodide=null;micropip=null;installed=new Set;lastPreamble=null;ready;closed=!1;booted=!1;root=null;nextId=1;runs=new Map;waiters=new Map;constructor(e,t={},n=()=>null){this.onStatus=e,this.listeners=t,this.folder=n,this.onStatus?.(`connecting`),this.ready=this.boot().then(()=>{this.booted=!0,this.onStatus?.(`ready`,!1)},e=>{console.error(`Pyodide failed to start`,e),this.onStatus?.(`kernel_failed`)})}async boot(){let{loadPyodide:e}=await t(async()=>{let{loadPyodide:e}=await import(`${_}pyodide.mjs`);return{loadPyodide:e}},[],import.meta.url),n=await e({indexURL:_});n.FS.mkdirTree(`/lib/knuth`);let r=[[`__init__.py`,s],[`artifacts.py`,c],[`complete.py`,l],[`contract.py`,u],[`env.py`,d],[`ipynb.py`,f],[`limits.py`,p],[`percent.py`,m],[`session.py`,h],[`kernel.py`,g]];for(let[e,t]of r)n.FS.writeFile(`/lib/knuth/${e}`,t,{encoding:`utf8`});n.runPython(`import sys; sys.path.insert(0, "/lib")`),n.globals.set(`_knuth_emit`,e=>this.receive(e)),n.runPython(v);try{await n.loadPackage(`micropip`),this.micropip=n.pyimport(`micropip`)}catch(e){console.warn(`micropip is unavailable; PyPI packages cannot be installed`,e)}this.pyodide=n}async providePackages(e,t,n){let r=this.pyodide;try{await r.loadPackagesFromImports(e)}catch(e){console.warn(`Could not preload packages for this cell`,e)}if(!this.micropip)return;for(let n of o(e))await this.micropipInstall(n,t);let i=[];try{r.globals.set(`_knuth_code`,e),i=JSON.parse(String(r.runPython(`knuth_missing_imports(_knuth_code)`)))}catch(e){console.warn(`Could not inspect imports`,e)}for(let e of i)await this.micropipInstall(e,t)}async provideHeader(e,t,n){if(!this.micropip||e===this.lastPreamble)return;this.lastPreamble=e;let r=this.pyodide,i;try{r.globals.set(`_knuth_preamble`,e),i=JSON.parse(String(r.runPython(`knuth_header_requirements(_knuth_preamble)`)))}catch(e){console.warn(`Could not read the document header`,e);return}i.error&&n?.onStream?.(`stderr`,`${i.error}
+`);for(let e of i.dependencies??[])await this.micropipInstall(e,t)}async micropipInstall(e,t){if(this.installed.has(e))return;let n=this.pyodide,r=e.split(/[<>=!~\[; ]/)[0],i;this.listeners.onDependency?.({id:t,state:`installing`,module:r,distribution:e});try{n.globals.set(`_knuth_requirement`,e),i=String(await n.runPythonAsync(`await knuth_install(_knuth_requirement)`))}catch(e){i=String(e?.message||e)}i?this.listeners.onDependency?.({id:t,state:`failed`,module:r,distribution:e,error:i}):(this.installed.add(e),this.listeners.onDependency?.({id:t,state:`installed`,module:r,distribution:e}))}get isReady(){return this.booted&&!this.closed}receive(t){let n;try{n=JSON.parse(t)}catch{return}let r=typeof n.id==`number`?n.id:null;n.type===`stream`&&r!==null?this.runs.get(r)?.handlers?.onStream?.(n.which,String(n.text??``)):n.type===`figures`&&r!==null?this.runs.get(r)?.handlers?.onFigures?.(n.svgs??[],n.named??[],n.drawn??[]):n.type===`done`&&r!==null?(this.runs.get(r)?.resolve({ok:!0,result:n.result??null,traceback:null,bound:e(n.bound)}),this.runs.delete(r)):n.type===`error`&&r!==null?(this.runs.get(r)?.resolve({ok:!1,result:null,traceback:String(n.traceback??`error`)}),this.runs.delete(r)):r!==null&&this.waiters.has(r)&&(this.waiters.get(r)(n),this.waiters.delete(r))}async send(e){if(await this.ready,this.closed||!this.pyodide)return;let t=this.pyodide;t.globals.set(`_knuth_request`,JSON.stringify(e)),await t.runPythonAsync(`knuth_handle(_knuth_request)`)}async ask(e,t,n){if(await this.ready,this.closed||!this.pyodide)return n;let r=this.nextId++;return new Promise(i=>{this.waiters.set(r,e=>i(e.type===`protocol_error`?n:t(e))),this.send({...e,id:r}).catch(()=>{this.waiters.delete(r),i(n)})})}async run(e,t,n){if(await this.ready,this.closed||!this.pyodide)return{ok:!1,result:null,traceback:`Python is not running`};let r=this.nextId++;n?.preamble!==void 0&&await this.provideHeader(n.preamble,r,t),await this.providePackages(e,r,t);let i=this.folder();try{if(await this.data.refresh(this.pyodide.FS,i),i!==this.folder())throw Error(`The folder changed. Run the cell again.`)}catch(e){return{ok:!1,result:null,traceback:`Could not refresh local data. ${e instanceof Error?e.message:String(e)}`}}return new Promise(i=>{this.runs.set(r,{handlers:t,resolve:i}),this.send({type:`run`,id:r,code:e,scratch:n?.scratch??!1}).catch(e=>{this.runs.delete(r),i({ok:!1,result:null,traceback:String(e)})})})}interrupt(){console.warn(`Interrupt is not available in the browser preview.`)}async restart(e,t){if(await this.ready,this.closed||!this.pyodide)return;this.lastPreamble=null;let n=this.nextId++;await new Promise(e=>{this.waiters.set(n,()=>e()),this.send({type:`restart`,id:n}).catch(()=>e())}),this.onStatus?.(`ready`,!1)}jediLoading=null;async complete(e,t){return await this.ready,this.closed||!this.pyodide?null:(this.jediLoading??=this.pyodide.loadPackage(`jedi`).catch(()=>void 0),this.ask({type:`complete`,code:e,offset:t},e=>({start:Number(e.start??t),items:e.items??[]}),null))}namespace(){return this.ask({type:`namespace`},e=>e.vars??[],[])}artifacts(e){return this.ask({type:`artifacts`,...e?{figures:e}:{}},e=>({values:e.values??{},figures:e.figures??{}}),null)}table(e,t=0,n=100){return this.ask({type:`table`,name:e,offset:t,limit:n},e=>e,null)}figure(e){return this.ask({type:`figure`,name:e},e=>e,null)}async convert(e){if(await this.ready,this.closed||!this.pyodide)return null;this.pyodide.globals.set(`_knuth_notebook`,e);try{let e=await this.pyodide.runPythonAsync(`knuth_convert(_knuth_notebook)`);return JSON.parse(String(e))}catch(e){return{error:String(e)}}}async toNotebook(e,t,n){if(await this.ready,this.closed||!this.pyodide)return null;this.pyodide.globals.set(`_knuth_document`,e),this.pyodide.globals.set(`_knuth_notebook`,t??void 0),this.pyodide.globals.set(`_knuth_figures`,n?JSON.stringify(n):void 0);try{return{text:String(await this.pyodide.runPythonAsync(`knuth_to_notebook(_knuth_document, _knuth_notebook, _knuth_figures)`))}}catch(e){return{error:String(e)}}}async openPath(e){return null}async savePath(e,t){return null}async statPath(e){return null}async renamePath(e,t){return null}async persist(){return null}close(){this.closed=!0}};export{y as PyodideKernel};

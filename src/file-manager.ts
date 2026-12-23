@@ -38,7 +38,6 @@ export interface FileHooks {
   /** Autosave needs a write permission it can only get from a gesture
    *  (typical after a Finder launch): offer the user a grant button. */
   onSaveBlocked?(): void;
-  onFirstEdit?(): void;
   /** Displayed figures per cell, for the session stash / its restore. */
   getFigures?(): Array<string[] | null>;
   setFigures?(figures: Array<string[] | null>): void;
@@ -192,6 +191,7 @@ export interface RecentEntry {
   name: string;
   time: number;
   copyId?: string;
+  folder?: FileSystemDirectoryHandle;
   /** Handle mode. */
   handle?: FileSystemFileHandle;
   /** Path mode. */
@@ -228,7 +228,7 @@ async function idbSet(key: string, value: unknown): Promise<void> {
   });
 }
 
-interface CourseCopy { asked: boolean; raw?: string; copyId?: string }
+interface CourseCopy { raw?: string; copyId?: string }
 
 export class FileManager {
   // A course handout has no connection to any local file until Save.
@@ -236,7 +236,7 @@ export class FileManager {
   private course: CourseCopy | null = null;
   private choosingCopy = false;
   get courseCopy(): boolean { return this.course !== null; }
-  get canPickCopy(): boolean { return typeof window.showSaveFilePicker === 'function'; }
+  get canPickCopy(): boolean { return typeof window.showDirectoryPicker === 'function'; }
 
   handle: FileSystemFileHandle | null = null;
   /** Project folder: where the contract (values.json, figs/) lands. */
@@ -373,15 +373,11 @@ export class FileManager {
   /** Call on every document change: marks dirty, schedules a disk autosave
    *  and a session stash (so reload restores the document alongside the
    *  resumed kernel session). */
-  noteChange(reason?: 'run') {
+  noteChange() {
     // Nothing on a workbook's sheet is an edit (the grid is read-only):
     // a workbook is never dirty, so never written.
     if (this.workbook) return;
     this.changes += 1;
-    if (reason !== 'run' && this.course && !this.course.asked && !this.handle) {
-      this.course.asked = true;
-      this.hooks.onFirstEdit?.();
-    }
     if (!this.dirty) {
       this.dirty = true;
       this.hooks.onState();
@@ -684,11 +680,12 @@ export class FileManager {
         const id = this.course.copyId;
         if (id) {
           const entries = await idbGet<RecentEntry[]>('recents');
-          this.handle = entries?.find((entry) => entry.copyId === id)?.handle ?? null;
+          const entry = entries?.find((item) => item.copyId === id);
+          this.handle = entry?.handle ?? null;
           if (this.handle) {
-            this.writeBlocked = !(await this.canWrite(this.handle, false));
+            this.dir = entry?.folder ?? null;
+            this.writeBlocked = !(await this.canWrite(this.dir ?? this.handle, false));
           } else {
-            this.course.asked = false;
             this.hooks.message('Use Save to reconnect your local copy.');
           }
         }
@@ -700,11 +697,8 @@ export class FileManager {
         this.handle = last;
         this.writeBlocked = !(await this.canWrite(last, false));
       }
-      const lastDir = await idbGet<FileSystemDirectoryHandle>('lastDir');
-      if (lastDir) {
-        const q = await lastDir.queryPermission?.({ mode: 'readwrite' });
-        if (q === 'granted') this.dir = lastDir;
-      }
+      // Never make a prior project's datasets visible in another notebook.
+      if (this.handle) this.dir = await this.folderContaining(this.handle);
     } catch (e) {
       console.warn('Handle reconnect failed', e);
     }
@@ -716,7 +710,7 @@ export class FileManager {
    *  browser's own prompt, which it does only during a click or a key
    *  press (and for a moment after a picker closes); outside one the ask
    *  fails, and the answer is no. */
-  private async canWrite(handle: FileSystemFileHandle, ask: boolean): Promise<boolean> {
+  private async canWrite(handle: FileSystemHandle, ask: boolean): Promise<boolean> {
     try {
       const state = (await handle.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
       if (state === 'granted') return true;
@@ -764,7 +758,7 @@ export class FileManager {
     // would raise the browser's prompt under the person's typing (a key
     // press counts as the gesture), where the next Enter answers it.
     const handle = this.handle;
-    const allowed = await this.canWrite(handle, false);
+    const allowed = await this.canWrite(this.course && this.dir ? this.dir : handle, false);
     if (handle !== this.handle) return;
     if (!allowed) {
       this.block();
@@ -1013,7 +1007,7 @@ export class FileManager {
    *  and ⌘S ask again. */
   async grantWrite(): Promise<boolean> {
     if (!this.handle) return false;
-    if (!(await this.canWrite(this.handle, true))) {
+    if (!(await this.canWrite(this.course && this.dir ? this.dir : this.handle, true))) {
       this.writeBlocked = true;
       this.hooks.onState();
       this.hooks.message(`${this.name} is not being saved — Save or ⌘S asks again`);
@@ -1077,7 +1071,7 @@ export class FileManager {
    *  project's file, its folder, or its metadata. */
   async openCourse(file: File) {
     const text = await this.readText(file);
-    this.course = { asked: false, raw: isNotebook(file.name) ? await file.text() : undefined };
+    this.course = { raw: isNotebook(file.name) ? await file.text() : undefined };
     this.handle = null;
     this.dir = null;
     this.path = this.root = null;
@@ -1165,7 +1159,12 @@ export class FileManager {
       this.hooks.message(`Could not open ${file.name}: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    this.course = null;
+    // An exercise reopened through Open or Recent is still a course
+    // copy. Only an identical file handle can reclaim its folder.
+    const recent = await this.addRecent(handle, file.name);
+    const folderWritable = !recent?.folder || await this.canWrite(recent.folder, false);
+    this.course = recent?.copyId ? { copyId: recent.copyId } : null;
+    this.dir = recent?.folder ?? null;
     this.path = null;
     this.name = file.name;
     this.workbook = null;
@@ -1173,23 +1172,24 @@ export class FileManager {
     this.handle = handle;
     this.diskModified = file.lastModified;
     this.dirty = false;
-    this.writeBlocked = !writable;
+    this.writeBlocked = !writable || !folderWritable;
     this.writeBlockedNotified = false;
     this.hooks.onState();
     this.hooks.message(`Opened ${file.name}`);
-    void this.addRecent(handle, file.name);
-    void idbSet('last', handle).catch(() => undefined);
+    if (!this.course) void idbSet('last', handle).catch(() => undefined);
     // A file opened from a folder we already hold belongs to that folder.
     // Asking again would be asking a question we know the answer to.
-    const home = await this.folderContaining(handle);
+    const home = this.dir ?? await this.folderContaining(handle).catch(() => null);
+    if (this.handle !== handle) return;
     if (home) {
       this.dir = home;
+      this.hooks.onState();
       void idbSet('lastDir', home).catch(() => undefined);
     }
     this.stash();
     this.hooks.onOpened?.();
     // Last, so its offer is the toast left standing.
-    if (!writable) this.block();
+    if (this.writeBlocked) this.block();
   }
 
   // ---------- recents ----------
@@ -1210,13 +1210,20 @@ export class FileManager {
   private async addRecent(handle: FileSystemFileHandle, name: string, copyId?: string) {
     try {
       const list = (await idbGet<RecentEntry[]>('recents')) ?? [];
-      const kept: RecentEntry[] = [{ name, time: Date.now(), handle, copyId }];
+      const recent: RecentEntry = { name, time: Date.now(), handle, copyId, folder: copyId ? this.dir ?? undefined : undefined };
+      const kept = [recent];
       for (const entry of list) {
-        if (entry.name === name && (!entry.copyId || (entry.handle && await handle.isSameEntry?.(entry.handle)))) continue;
+        if (entry.name === name && !entry.copyId) continue;
+        if (entry.name === name && entry.handle && await handle.isSameEntry?.(entry.handle)) {
+          recent.copyId ??= entry.copyId;
+          recent.folder ??= entry.folder;
+          continue;
+        }
         kept.push(entry);
         if (kept.length >= 8) break;
       }
       await idbSet('recents', kept);
+      return recent;
     } catch (e) {
       console.warn('Could not persist recents', e);
     }
@@ -1231,13 +1238,9 @@ export class FileManager {
     }
     if (!entry.handle) return;
     try {
-      const q = (await entry.handle.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
-      if (q !== 'granted') {
-        const r = await entry.handle.requestPermission?.({ mode: 'readwrite' });
-        if (r !== 'granted') {
-          this.hooks.message(`No permission to reopen ${entry.name}`);
-          return;
-        }
+      if (!(await this.canWrite(entry.folder ?? entry.handle, true))) {
+        this.hooks.message(`No permission to reopen ${entry.name}`);
+        return;
       }
       await this.loadHandle(entry.handle);
     } catch (e) {
@@ -1246,50 +1249,70 @@ export class FileManager {
     }
   }
 
-  private async saveCopy() {
-    const course = this.course;
-    if (!course || this.choosingCopy) return;
-    course.asked = true;
-    if (!window.showSaveFilePicker) {
-      await this.download();
-      return;
+  /** A new visit to an exercise must never overwrite a previous attempt.
+   *  Serialize allocation across tabs sharing this origin. */
+  private async newCopy(dir: FileSystemDirectoryHandle, name: string) {
+    const dot = name.lastIndexOf('.');
+    for (let n = 1; ; n++) {
+      const candidate = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+      try {
+        await dir.getFileHandle(candidate);
+      } catch (e) {
+        if ((e as DOMException).name === 'TypeMismatchError') continue;
+        if ((e as DOMException).name !== 'NotFoundError') throw e;
+        const file = await dir.getFileHandle(candidate, { create: true });
+        if ((await file.getFile()).size === 0) return file;
+      }
     }
+  }
+
+  /** The opening dialog and Save later both come here. A cancellation
+   *  leaves the document untouched and the choice available. */
+  async saveCopy(): Promise<boolean> {
+    const course = this.course;
+    if (!course || this.choosingCopy) return false;
+    if (!window.showDirectoryPicker) return this.download();
     this.choosingCopy = true;
     try {
-      const accept: FilePickerType['accept'] = isNotebook(this.name)
-        ? { 'application/x-ipynb+json': ['.ipynb'] }
-        : { 'text/x-python': ['.py'] };
-      const handle = await window.showSaveFilePicker({
-        suggestedName: this.name, types: [{ description: 'Notebook', accept }],
-      });
-      if (this.course !== course) return;
-      if (!isCellDocument(handle.name)) throw new Error('Choose a .py or .ipynb filename.');
+      const dir = await window.showDirectoryPicker({ id: 'knuth-course', mode: 'readwrite' });
+      if (this.course !== course) return false;
+      const handle = await navigator.locks.request('knuth-course-copy', () => this.newCopy(dir, this.name));
+      if (this.course !== course) return false;
       const before = this.changes;
       await this.write(handle, course.raw ?? null);
-      if (this.course !== course) return;
+      if (this.course !== course) return false;
       this.handle = handle;
+      this.dir = dir;
       this.name = handle.name;
       this.dirty = this.changes !== before;
       this.writeBlocked = false;
       course.raw = undefined;
       course.copyId = crypto.randomUUID();
       await this.addRecent(handle, handle.name, course.copyId);
-      if (this.course !== course) return;
+      void this.rememberFolder(dir).catch(() => undefined);
+      if (this.course !== course) return false;
       this.stash();
       this.hooks.onState();
       if (this.dirty) this.scheduleFlush();
-      this.hooks.message(this.autosave ? `Saving to ${this.name} as you type` : `Saved ${this.name}`);
+      this.hooks.message(this.autosave ? `Autosaving ${this.name} in ${dir.name}` : `Saved ${this.name} in ${dir.name}`);
+      return true;
     } catch (error) {
-      if ((error as DOMException).name !== 'AbortError') {
-        this.hooks.message(`Could not save ${this.name}: ${error instanceof Error ? error.message : error}`);
-      }
+      if ((error as DOMException).name === 'AbortError') return false;
+      throw error;
     } finally {
       this.choosingCopy = false;
     }
   }
 
   async save() {
-    if (this.course && !this.handle) return this.saveCopy();
+    if (this.course && !this.handle) {
+      try {
+        await this.saveCopy();
+      } catch (error) {
+        this.hooks.message(`Could not save ${this.name}: ${error instanceof Error ? error.message : error}`);
+      }
+      return;
+    }
     if (this.workbook) {
       await this.saveSheet();
       return;
@@ -1543,6 +1566,7 @@ export class FileManager {
       // With no handle the file cannot be read again: a notebook's own
       // JSON is kept, for the download to be written into.
       this.course = null;
+      this.dir = null;
       this.uploaded = isNotebook(file.name) ? { name: file.name, raw: await file.text() } : null;
       this.name = file.name;
       this.workbook = null;
@@ -1611,7 +1635,7 @@ export class FileManager {
   /** A notebook opened without a handle (openViaInput), as it was read. */
   private uploaded: { name: string; raw: string } | null = null;
 
-  private async download(name = this.name) {
+  private async download(name = this.name): Promise<boolean> {
     const type = /\.py$/i.test(name) ? 'text/x-python' : isNotebook(name) ? 'application/x-ipynb+json' : 'text/plain';
     let content: string;
     try {
@@ -1621,7 +1645,7 @@ export class FileManager {
       });
     } catch (error) {
       this.hooks.message(`Could not save ${name}: ${error instanceof Error ? error.message : String(error)}`);
-      return;
+      return false;
     }
     const blob = new Blob([content], { type });
     const a = document.createElement('a');
@@ -1629,5 +1653,6 @@ export class FileManager {
     a.download = name;
     a.click();
     URL.revokeObjectURL(a.href);
+    return true;
   }
 }

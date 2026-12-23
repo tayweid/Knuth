@@ -123,17 +123,23 @@ The web app accepts links from `econ-0150.tayweid.io` and
 `econ-0100.tayweid.io`. Each visit starts with the posted exercise.
 Python runs in your tab. You decide when to run each cell.
 
-In desktop Chrome or Edge, the first edit offers **Save…** and **Later**.
-Choose Save, then pick a filename and folder on your computer. Knuth
-autosaves to that file. If you choose Later or cancel, use **Save…** at
-the top when you're ready. Other browsers may offer a download instead.
-Download again after further edits.
+In desktop Chrome or Edge, choose **Save…** when the exercise opens.
+Pick a folder for this exercise. Knuth saves a copy there immediately
+and autosaves your edits. If the name is taken, Knuth numbers the new
+copy. You can also **Continue without saving** and use **Save…** later.
+Browsers without folder access offer a download. Download again after
+further edits.
+
+Drop `data.csv` next to your saved notebook and run
+`pd.read_csv("data.csv")`. Knuth checks the folder for CSV and TSV files
+before each cell runs. After changing a file, rerun the cell that reads
+it. Subfolders are skipped. Files you create with Python stay in the
+browser session.
 
 To continue another day, use **Open** to reopen your local file. The
 course link always gives you a fresh copy. Knuth doesn't upload your work
 or require a Drive account. Course CSVs under `/data/` on either site
-work with `pd.read_csv` using their full HTTPS URL. Saving a document
-doesn't grant access to other files in its folder.
+work with `pd.read_csv` using their full HTTPS URL.
 
 ## Values and figures
 

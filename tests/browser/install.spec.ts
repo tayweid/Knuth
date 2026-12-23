@@ -61,16 +61,16 @@ test('hosted Knuth offers installation once, with the normal app home as its sta
   await expect(page.locator('#install-app')).toBeHidden();
 });
 
-test('an install offer cannot displace the first-edit save prompt on a course link', async ({ page }) => {
+test('an install offer cannot displace the folder choice on a course link', async ({ page }) => {
   const url = 'https://econ-0150.tayweid.io/lesson.py';
   await page.route(url, route => route.fulfill({ body: '# %%\nx = 2\n', headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.goto(site + '/?url=' + encodeURIComponent(url));
   await expect(page.locator('#file-name')).toHaveText('lesson.py');
   await offer(page);
-  await page.locator('.cm-content').first().click();
-  await page.keyboard.type('a');
   await page.waitForTimeout(1400);
-  await expect(page.locator('#toast')).toContainText('Save a copy');
+  await expect(page.getByRole('dialog')).toContainText('lesson.py');
+  await expect(page.locator('#install-chip')).toBeHidden();
+  await page.getByRole('button', { name: 'Continue without saving' }).click();
   await page.locator('#recent-tile').click();
   await expect(page.locator('#install-app')).toBeVisible();
 });

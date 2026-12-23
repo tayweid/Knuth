@@ -8,22 +8,34 @@ const exercise = link(course + '/parts/Exercise%201.py');
 // picker is a stand-in. Fail the test if it opens without a user gesture.
 async function picker(page: Page) {
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: async ({ suggestedName }) => {
+    window.showDirectoryPicker = async (options) => {
       if (!navigator.userActivation.isActive) throw new Error('missing gesture');
-      sessionStorage.setItem('suggested', suggestedName);
+      if (options?.mode !== 'readwrite') throw new Error('missing write access');
+      sessionStorage.setItem('picked', 'yes');
       if (sessionStorage.getItem('cancel')) throw new DOMException('Cancelled', 'AbortError');
       const root = await navigator.storage.getDirectory();
-      return root.getFileHandle('My ' + suggestedName, { create: true });
-    } });
-    window.showDirectoryPicker = async () => { throw new Error('unexpected directory prompt'); };
+      return root.getDirectoryHandle('Lab', { create: true });
+    };
+    window.showSaveFilePicker = async () => { throw new Error('unexpected single-file picker'); };
   });
 }
 
 async function disk(page: Page, name: string) {
   return page.evaluate(async (name) => {
     const root = await navigator.storage.getDirectory();
-    return (await (await root.getFileHandle(name)).getFile()).text();
+    const folder = await root.getDirectoryHandle('Lab');
+    return (await (await folder.getFileHandle(name)).getFile()).text();
   }, name);
+}
+
+async function saveFolder(page: Page) {
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
+  await expect(page.locator('#doc-folder')).toHaveText('Lab');
+}
+
+async function skipFolder(page: Page) {
+  await page.getByRole('button', { name: 'Continue without saving' }).click();
 }
 
 async function edit(page: Page, text: string) {
@@ -49,54 +61,56 @@ test.describe('course links', () => {
     await picker(page);
   });
 
-  test('first edit offers a copy, cancellation keeps edits, then Save and autosave use one local file', async ({ page }) => {
+  test('offer a folder at open, save untouched, then autosave edits across a reload', async ({ page }) => {
     await page.goto(exercise);
-    await expect(page.locator('#file-name')).toHaveText('Exercise 1.py');
-    const toast = page.locator('#toast');
-    await expect(toast).toBeHidden();
-    await page.locator('.cm-content').first().click();
-    await page.keyboard.press('ControlOrMeta+Enter');
-    await expect(page.locator('.cell pre').first()).toContainText('42');
-    await expect(toast).toBeHidden();
+    await expect(page.getByRole('dialog')).toContainText('Exercise 1.py');
+    expect(await page.evaluate(() => sessionStorage.getItem('picked'))).toBeNull();
+    await saveFolder(page);
+    expect(await disk(page, 'Exercise 1.py')).toBe('# %%\nx = 42\n');
     await edit(page, '1');
-    await expect(toast).toContainText('Save a copy');
-    expect(await page.evaluate(() => sessionStorage.getItem('suggested'))).toBeNull();
-    await page.evaluate(() => sessionStorage.setItem('cancel', 'yes'));
-    await toast.getByRole('button', { name: 'Save' }).click();
-    await expect(page.locator('#doc-pod')).toHaveClass(/doc-unsaved/);
-    await page.evaluate(() => sessionStorage.removeItem('cancel'));
+    await expect.poll(() => disk(page, 'Exercise 1.py')).toContain('x = 421');
+    await page.reload();
+    await expect(page.locator('#doc-folder')).toHaveText('Lab');
+    await expect(page.getByRole('dialog')).toBeHidden();
     await edit(page, '2');
-    await expect(toast.getByRole('button', { name: 'Save' })).toBeHidden();
-    await page.locator('#doc-save').click();
-    await expect(page.locator('#file-name')).toHaveText('My Exercise 1.py');
-    expect(await disk(page, 'My Exercise 1.py')).toContain('x = 4212');
-    await edit(page, '3');
-    await expect.poll(() => disk(page, 'My Exercise 1.py')).toContain('x = 42123');
-    await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-    await page.reload();
-    await expect(page.locator('#file-name')).toHaveText('My Exercise 1.py');
-    await expect(page.locator('.cm-content').first()).toContainText('42123');
-    await edit(page, '4');
-    await expect.poll(() => disk(page, 'My Exercise 1.py')).toContain('x = 421234');
+    await expect.poll(() => disk(page, 'Exercise 1.py')).toContain('x = 4212');
   });
 
-  test('a fresh link never attaches the last local file, even on reload with the same name', async ({ page }) => {
+  test('a second visit never overwrites the previous copy', async ({ page }) => {
     await page.goto(exercise);
-    await expect(page.locator('#file-name')).toHaveText('Exercise 1.py');
-    await page.locator('#doc-save').click();
-    await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-    await page.goto(link(course + '/My%20Exercise%201.py'));
-    await expect(page.locator('#doc-pod')).toHaveClass(/doc-unsaved/);
-    await page.reload();
+    await saveFolder(page);
     await edit(page, '9');
-    await page.getByRole('button', { name: 'Later' }).click();
-    await edit(page, '8');
-    await expect(page.locator('#toast')).toBeHidden();
-    await page.waitForTimeout(1550);
-    expect(await disk(page, 'My Exercise 1.py')).toBe('# %%\nx = 42\n');
+    await expect.poll(() => disk(page, 'Exercise 1.py')).toContain('x = 429');
+    await page.goto(exercise);
+    await saveFolder(page);
+    await expect(page.locator('#file-name')).toHaveText('Exercise 1 (2).py');
+    expect(await disk(page, 'Exercise 1 (2).py')).toContain('x = 42\n');
+    expect(await disk(page, 'Exercise 1.py')).toContain('x = 429');
+    await page.goto(exercise);
+    await skipFolder(page);
+    await page.reload();
+    await expect(page.locator('#doc-folder')).toBeHidden();
+    await edit(page, '7');
+    await page.waitForTimeout(1500);
+    expect(await disk(page, 'Exercise 1.py')).toContain('x = 429');
   });
 
-  test('a failed first write keeps the edited copy available to retry', async ({ page }) => {
+  test('cancel the picker, continue unsaved, and choose a folder later', async ({ page }) => {
+    await page.goto(exercise);
+    await page.evaluate(() => sessionStorage.setItem('cancel', 'yes'));
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await skipFolder(page);
+    await edit(page, '12');
+    await expect(page.locator('#doc-pod')).toHaveClass(/doc-unsaved/);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('#toast')).toBeHidden();
+    await page.evaluate(() => sessionStorage.removeItem('cancel'));
+    await page.locator('#doc-save').click();
+    await expect(page.locator('#doc-folder')).toHaveText('Lab');
+    expect(await disk(page, 'Exercise 1.py')).toContain('x = 4212');
+  });
+
+  test('a failed first write leaves a visible error and permits retry', async ({ page }) => {
     await page.addInitScript(() => {
       const prototype = FileSystemFileHandle.prototype;
       const write = prototype.createWritable;
@@ -106,39 +120,36 @@ test.describe('course links', () => {
       };
     });
     await page.goto(exercise);
-    await edit(page, '7');
-    await page.locator('#toast').getByRole('button', { name: 'Save' }).click();
-    await expect(page.locator('#toast')).toContainText('No space left');
-    await expect(page.locator('#file-name')).toHaveText('Exercise 1.py');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toContainText('No space left');
     await expect(page.locator('#doc-pod')).toHaveClass(/doc-unsaved/);
-    await page.keyboard.press('ControlOrMeta+s');
-    await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-    expect(await disk(page, 'My Exercise 1.py')).toContain('x = 427');
+    await saveFolder(page);
+    expect(await disk(page, await page.locator('#file-name').innerText())).toContain('x = 42');
   });
 
-  test('editing Markdown on a narrow screen offers Save without stealing focus', async ({ page }) => {
-    await page.setViewportSize({ width: 520, height: 600 });
+  test('narrow screens allow skipping the folder, editing Markdown and saving later', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 530 });
     await page.route(course + '/notes.py', route => route.fulfill({
       body: '# %% [markdown]\n# Lesson\n', headers: { 'Access-Control-Allow-Origin': '*' },
     }));
     await page.goto(link(course + '/notes.py'));
+    await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 });
+    await skipFolder(page);
     const notes = page.locator('.ProseMirror').first();
     await notes.click();
     await page.keyboard.type('hello');
     await expect(notes).toBeFocused();
-    await expect(page.locator('#toast')).toContainText('Save a copy');
-    await expect(page.locator('#toast button').last()).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('ControlOrMeta+s');
     await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-    expect(await disk(page, 'My notes.py')).toContain('hello');
+    expect(await disk(page, 'notes.py')).toContain('hello');
   });
 
-  test('unsupported browsers offer an explicit download', async ({ page }) => {
-    await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }));
+  test('unsupported browsers offer download and explain the limitation', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }));
     await page.goto(exercise);
-    await edit(page, '1');
+    await expect(page.getByRole('dialog')).toContainText('Chrome');
     const download = page.waitForEvent('download');
-    await page.locator('#toast').getByRole('button', { name: 'Download' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Download' }).click();
     expect((await download).suggestedFilename()).toBe('Exercise 1.py');
     await expect(page.locator('#doc-pod')).toHaveClass(/doc-unsaved/);
   });
@@ -166,20 +177,93 @@ test('real browser Python runs an ECON 0150 CSV read and saves a linked notebook
   await page.goto(link(course + '/lesson.ipynb'));
   await expect(page.locator('body')).not.toHaveAttribute('inert', '', { timeout: 90000 });
   await expect(page.locator('#file-name')).toHaveText('lesson.ipynb');
+  await saveFolder(page);
   await page.locator('.cm-content').first().click();
   await page.keyboard.press('ControlOrMeta+Enter');
   const result = page.locator('.cell pre').first();
   await expect(result).toContainText(/True|Traceback/, { timeout: 75000 });
   expect(await result.innerText()).toContain('True');
   await edit(page, ' # mine');
-  await page.locator('#toast').getByRole('button', { name: 'Save' }).click({ timeout: 5000 });
+
   await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-  const saved = JSON.parse(await disk(page, 'My lesson.ipynb'));
+  const saved = JSON.parse(await disk(page, 'lesson.ipynb'));
   expect(saved.metadata.course).toBe('intro');
   expect(JSON.stringify(saved.cells[0].source)).toContain('# mine');
   expect(JSON.stringify(saved.cells[0].outputs)).toContain('True');
   expect(JSON.stringify(saved.cells[0].outputs)).toContain('image/svg+xml');
   await edit(page, ' again');
   await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
-  expect(JSON.stringify(JSON.parse(await disk(page, 'My lesson.ipynb')).cells[0].source)).toContain('# mine again');
+  expect(JSON.stringify(JSON.parse(await disk(page, 'lesson.ipynb')).cells[0].source)).toContain('# mine again');
+});
+
+test('browser Python sees CSVs added, replaced and removed between runs, including after reload', async ({ page }) => {
+  test.skip(process.env.KNUTH_TEST_PYODIDE !== '1', 'Needs browser Python and pandas');
+  test.setTimeout(180_000);
+  await picker(page);
+  const url = course + '/local.py';
+  const body = `# %%
+import pandas as pd
+import os
+print("private.txt" in os.listdir())
+pd.read_csv("data.csv").price.sum().item()
+`;
+  await page.route(url, r => r.fulfill({ body, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(link(url));
+  await saveFolder(page);
+  const change = (csv: string | null) => page.evaluate(async (csv) => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    if (csv === null) return folder.removeEntry('data.csv');
+    for (const name of ['data.csv', 'private.txt']) {
+      const file = await folder.getFileHandle(name, { create: true });
+      const stream = await file.createWritable();
+      await stream.write(csv);
+      await stream.close();
+    }
+  }, csv);
+  const run = async (expected: RegExp) => {
+    await expect(page.locator('#kernel-status')).toHaveText('Pyodide', { timeout: 60000 });
+    await page.locator('.cm-content').first().click();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(page.locator('pre.output').first()).toHaveText(expected, { timeout: 60000 });
+    await expect(page.locator('#doc-pod')).toHaveClass(/doc-saved/);
+  };
+  await change('price\n10\n20\n');
+  await run(/^False\s+30$/);
+  await change('price\n20\n40\n');
+  await run(/^False\s+60$/);
+  await change(null);
+  await run(/FileNotFoundError/);
+  await page.reload();
+  await expect(page.locator('#doc-folder')).toHaveText('Lab');
+  await change('price\n70\n10\n');
+  await run(/^False\s+80$/);
+
+  // Opening an unrelated file must detach the course folder. Reopening
+  // the original file should find its folder again without a new picker.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const other = await root.getFileHandle('other.py', { create: true });
+    const stream = await other.createWritable();
+    await stream.write('# %%\nimport os\nprint("other", os.path.isfile("data.csv"))\n');
+    await stream.close();
+    window.showOpenFilePicker = async () => [other];
+  });
+  await page.locator('#open-tile').click();
+  await expect(page.locator('#file-name')).toHaveText('other.py');
+  await run(/^other False$/);
+  await page.evaluate(async () => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    window.showOpenFilePicker = async () => [await folder.getFileHandle('local.py')];
+  });
+  await page.locator('#open-tile').click();
+  await expect(page.locator('#doc-folder')).toHaveText('Lab');
+  await change('price\n50\n11\n');
+  await run(/^False\s+61$/);
+  const files = await page.evaluate(async () => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lab');
+    const names = [];
+    for await (const name of folder.keys()) names.push(name);
+    return names.sort();
+  });
+  expect(files).toEqual(['data.csv', 'local.py', 'private.txt']);
 });
