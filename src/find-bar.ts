@@ -2,9 +2,11 @@
 // 2026-12-25: "can you add control f to find and replace to knuth?"; the
 // form is Plass's bar, Graphite 2026-12-505).
 //
-// ⌘F or Ctrl+F opens it with the selection as the query, ⌘G and ⇧⌘G
-// step, Escape closes. The replace row is behind the chevron and stays as
-// it was left. One option, match case.
+// ⌘F opens it with the selection as the query, ⌘G and ⇧⌘G step, Escape
+// closes; off the Mac the key is Ctrl, and on the Mac Ctrl+F stays the
+// caret's own key (Taylor, 2026-12-26: "i'm meant command f on mac").
+// The replace row is behind the chevron and stays as it was left. One
+// option, match case.
 //
 // It searches what can be typed into: every cell of the notebook in
 // order (code, scratch, text; never an output), the whole file in the
@@ -291,19 +293,20 @@ export function mountFindBar(hooks: FindBarHooks): FindBar {
     } else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       if (e.target === replacement) {
-        if (e.metaKey || e.ctrlKey) finder.replaceAll(replacement.value);
+        if (mac ? e.metaKey : e.ctrlKey) finder.replaceAll(replacement.value);
         else finder.replace(replacement.value);
         label();
       } else step(e.shiftKey ? -1 : 1);
     }
   });
 
-  // ⌘F (Ctrl+F), ⌘G and ⇧⌘G, from any editor or the bar. Capture phase,
-  // stopped here: no editor and not the browser's own find sees them.
+  // ⌘F, ⌘G and ⇧⌘G (Ctrl off the Mac), from any editor or the bar.
+  // Capture phase, stopped here: no editor and not the browser's own
+  // find sees them.
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
       if (key !== 'g' && (key !== 'f' || e.shiftKey)) return;
       if (!hooks.available()) return;

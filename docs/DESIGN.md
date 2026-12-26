@@ -260,7 +260,8 @@ and makes pyrmd the computation half.
 
 ## Find and replace
 
-- DECIDED (2026-12-25): **⌘F (Ctrl+F) opens a find and replace bar**, the
+- DECIDED (2026-12-25): **⌘F opens a find and replace bar** (Ctrl+F off
+  the Mac; on the Mac Ctrl+F stays the caret's key), the
   one Plass has, at the top right of the room: the selection is the
   query, ⌘G and ⇧⌘G step, Escape closes and leaves the caret on the match
   in hand. Replace and All sit in a second row behind the chevron. The

@@ -131,6 +131,20 @@ test('⌘F finds across code and text cells and steps from cell to cell', async 
   await expect.poll(() => stashedText(page)).toContain('sum = 1\nprint(total)');
 });
 
+test('on the Mac the bar opens on ⌘F, and Ctrl+F stays the caret\'s key', async ({ page }) => {
+  test.skip(process.platform !== 'darwin', 'Ctrl+F is the find key off the Mac');
+  await openNotebook(page);
+  await page.locator('.cell .cm-content').first().click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Control+f');
+  await expect(bar(page)).toBeHidden();
+  // The caret moved one character on: typing lands after the "t".
+  await page.keyboard.type('_');
+  await expect.poll(() => stashedText(page)).toContain('t_otal = 1');
+  await page.keyboard.press('Meta+f');
+  await expect(bar(page)).toBeVisible();
+});
+
 test('⌘F opens with the selection as the query', async ({ page }) => {
   await openNotebook(page);
   await page.locator('.cell .cm-content').nth(1).click();
