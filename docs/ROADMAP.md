@@ -94,6 +94,26 @@ question that still needs one.
   encodes on sync; `knuth run` canonicalizes legacy bodies the way it
   canonicalizes CRLF.
 
+- **Document-wide undo** — DECIDED 2026-12-26, for later, not built
+  (Taylor: "there's so many times i want to undo a cell deletion"; "i
+  like that undo version, but lets add it for later"). Today undo is each
+  cell's own, and a structural change (a cell deleted or moved, outputs
+  cleared, a Replace All) has one ⌘Z lifeline for fifteen seconds, the
+  last change only (main.ts, `offerRestore`). The form he approved: one
+  document-level list that records, in order, every edit (which cell)
+  and every structural change (a cell deleted, added, moved, its kind
+  switched, outputs cleared, a Replace All). ⌘Z anywhere undoes the
+  latest entry: an edit runs that cell's own undo and scrolls to it, a
+  deletion puts the cell back with its history. ⇧⌘Z redoes. The cells'
+  own histories stay the machinery; the list only orders them, so
+  removing the fifteen seconds alone would not do (⌘Z could not tell a
+  deletion from the typing after it). Two limits stay: switching a cell
+  between text and code loses that cell's history (two different
+  editors), and switching between the cells and the source view starts
+  the list over, as it does now. About the size of find and replace:
+  one module, each structural change recording how to undo and redo
+  itself, a deleted cell keeping its editor's state, and tests.
+
 ### Release gates (carried from HARDENING_PLAN.md, retired 2026-08-18)
 
 - Serve the hosted demo through a host/proxy capable of production response
