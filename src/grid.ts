@@ -17,6 +17,8 @@
 // still move; nothing edits. Its sheets are tabs under the table.
 
 import { type CsvRow, emptyRow, rowValues, setValue, splitRows } from './format/csv.ts';
+import { findInText, replaceInText } from './find.ts';
+import type { Surface } from './find-surfaces.ts';
 
 const PAGE_SIZE = 1000;
 
@@ -49,13 +51,15 @@ export interface GridOptions {
   history?: GridHistory;
   /** The lines changed (a cell committed, a row added or removed). */
   onChange(lines: string[]): void;
+  /** Another cell was picked, under the find bar (find-bar.ts). */
+  onPick?(): void;
   /** Shown, never edited. */
   readOnly?: boolean;
   /** Tabs under the table, when there is more than one sheet. */
   sheets?: GridSheets;
 }
 
-export class GridView {
+export class GridView implements Surface {
   readonly root: HTMLElement;
   private table: HTMLTableElement;
   private tbody: HTMLTableSectionElement;
@@ -66,6 +70,13 @@ export class GridView {
   private history: GridHistory;
   /** The cell being typed into, with its value before the edit. */
   private editing: { td: HTMLTableCellElement; before: string } | null = null;
+  /** Find (the section at the end): what is looked for, the cells that
+   *  hold it, the one a step took, and whether that one is lit. */
+  private query = '';
+  private matchCase = false;
+  private hits: { r: number; c: number }[] = [];
+  private inHand: { r: number; c: number } | null = null;
+  private lit = false;
 
   constructor(private opts: GridOptions) {
     this.history = opts.history ?? new GridHistory();
@@ -106,6 +117,15 @@ export class GridView {
       if (td && !this.editing && !this.opts.readOnly) this.startEdit(td);
     });
     this.table.addEventListener('keydown', (e) => this.onKeyDown(e));
+    this.table.addEventListener('focusin', (e) => {
+      // A cell picked by hand is where the next step of a find starts.
+      const td = this.cellOf(e.target);
+      if (!td || !this.inHand) return;
+      const at = this.position(td);
+      if (at.r === this.inHand.r && at.c === this.inHand.c) return;
+      this.inHand = null;
+      this.opts.onPick?.();
+    });
     this.table.addEventListener('focusout', (e) => {
       // Leaving the cell commits it — unless focus is only moving to
       // another cell we are about to handle ourselves.
@@ -114,7 +134,8 @@ export class GridView {
   }
 
   focus() {
-    this.cellAt(0, 0)?.focus();
+    const at = this.inHand ?? { r: this.pageStart, c: 0 };
+    this.cellAt(at.r, at.c)?.focus();
   }
 
   destroy() {
@@ -150,6 +171,7 @@ export class GridView {
       label,
       button('Next', this.pageStart + PAGE_SIZE, end === this.rows.length),
     );
+    if (this.query) this.paint(this.lit);
   }
 
   private sheetTabs(sheets: GridSheets): HTMLElement {
@@ -383,14 +405,20 @@ export class GridView {
   private write(td: HTMLTableCellElement, value: string) {
     const { r, c } = this.position(td);
     const row = this.rows[r];
+    this.record({ start: row.start, before: this.opts.lines.slice(row.start, row.start + row.count), after: this.set(r, c, value), r, c });
+    td.textContent = value;
+    this.opts.onChange(this.opts.lines);
+  }
+
+  /** The row's lines rewritten for one value, unrecorded; returns them. */
+  private set(r: number, c: number, value: string): string[] {
+    const row = this.rows[r];
     const fresh = setValue(row, c, value, this.opts.delimiter);
-    this.record({ start: row.start, before: this.opts.lines.slice(row.start, row.start + row.count), after: fresh.slice(), r, c });
     this.opts.lines.splice(row.start, row.count, ...fresh);
     const delta = fresh.length - row.count;
     row.count = fresh.length;
-    for (let i = r + 1; i < this.rows.length; i++) this.rows[i].start += delta;
-    td.textContent = value;
-    this.opts.onChange(this.opts.lines);
+    if (delta) for (let i = r + 1; i < this.rows.length; i++) this.rows[i].start += delta;
+    return fresh.slice();
   }
 
   private rowIsEmpty(r: number): boolean {
@@ -436,5 +464,119 @@ export class GridView {
     this.renderPage();
     this.opts.onChange(this.opts.lines);
     this.move(Math.min(r, this.rows.length - 1), c);
+  }
+
+  // ---------- find and replace (find-bar.ts) ----------
+  //
+  // A match here is a cell whose value holds the query, as in the Data
+  // view's Find; Replace rewrites every occurrence in the cell. The match
+  // in hand is a lit cell and not the focus, which stays in the bar.
+
+  get dom(): HTMLElement {
+    return this.root;
+  }
+
+  get editable(): boolean {
+    return !this.opts.readOnly;
+  }
+
+  search(query: string, matchCase: boolean): number {
+    this.query = query;
+    this.matchCase = matchCase;
+    this.hits = [];
+    for (let r = 0; r < this.rows.length; r++) {
+      const values = rowValues(this.rows[r]);
+      for (let c = 0; c < values.length; c++) {
+        if (findInText(values[c], query, matchCase).length) this.hits.push({ r, c });
+      }
+    }
+    return this.hits.length;
+  }
+
+  hand(): number {
+    const at = this.inHand;
+    return at ? this.hits.findIndex((h) => h.r === at.r && h.c === at.c) : -1;
+  }
+
+  /** From the cell a step took, the next one past it; else from the cell
+   *  with the focus, itself included going forward. */
+  next(dir: 1 | -1): number {
+    const focused = this.cellOf(document.activeElement);
+    const at = this.inHand ?? (focused ? this.position(focused) : null);
+    if (!at) return -1;
+    const order = (h: { r: number; c: number }) => h.r - at.r || h.c - at.c;
+    if (dir === 1) return this.hits.findIndex((h) => (this.inHand ? order(h) > 0 : order(h) >= 0));
+    for (let k = this.hits.length - 1; k >= 0; k--) if (order(this.hits[k]) < 0) return k;
+    return -1;
+  }
+
+  take(k: number): void {
+    const hit = this.hits[k];
+    if (!hit) return;
+    this.commit();
+    this.inHand = { r: hit.r, c: hit.c };
+    if (hit.r < this.pageStart || hit.r >= this.pageStart + PAGE_SIZE) {
+      this.pageStart = Math.floor(hit.r / PAGE_SIZE) * PAGE_SIZE;
+      this.renderPage();
+    }
+    const td = this.cellAt(hit.r, hit.c);
+    if (!td) return;
+    // Clear of the bar over the top right corner, and of the row numbers
+    // stuck to the left edge.
+    const cell = td.getBoundingClientRect();
+    const box = this.root.getBoundingClientRect();
+    if (cell.top < box.top + 96) this.root.scrollTop -= box.top + 96 - cell.top;
+    else if (cell.bottom > box.bottom - 32) this.root.scrollTop += cell.bottom - (box.bottom - 32);
+    if (cell.left < box.left + 72) this.root.scrollLeft -= box.left + 72 - cell.left;
+    else if (cell.right > box.right - 32) this.root.scrollLeft += cell.right - (box.right - 32);
+  }
+
+  paint(lit: boolean): void {
+    this.lit = lit;
+    for (const td of this.tbody.querySelectorAll('td.find-match, td.find-hand')) td.classList.remove('find-match', 'find-hand');
+    const k = lit ? this.hand() : -1;
+    const end = this.pageStart + PAGE_SIZE;
+    this.hits.forEach((h, i) => {
+      if (h.r >= this.pageStart && h.r < end) this.cellAt(h.r, h.c)?.classList.add(i === k ? 'find-hand' : 'find-match');
+    });
+  }
+
+  /** One cell rewritten, or every one that holds the query, as a single
+   *  step of the grid's own undo. */
+  replace(k: number, text: string): () => void {
+    const picks = k < 0 ? this.hits : this.hits.slice(k, k + 1);
+    if (!picks.length || this.opts.readOnly) return () => {};
+    this.commit();
+    const first = this.rows[picks[0].r];
+    const last = this.rows[picks[picks.length - 1].r];
+    const before = this.opts.lines.slice(first.start, last.start + last.count);
+    for (const { r, c } of picks) {
+      const value = rowValues(this.rows[r])[c] ?? '';
+      this.set(r, c, replaceInText(value, findInText(value, this.query, this.matchCase), text));
+    }
+    const change: GridChange = {
+      start: first.start,
+      before,
+      after: this.opts.lines.slice(first.start, last.start + last.count),
+      r: picks[0].r,
+      c: picks[0].c,
+    };
+    this.record(change);
+    this.renderPage();
+    this.opts.onChange(this.opts.lines);
+    return () => {
+      if (this.history.undo[this.history.undo.length - 1] === change) this.restore(false);
+    };
+  }
+
+  selectionText(): string {
+    return this.editing ? (window.getSelection()?.toString() ?? '') : '';
+  }
+
+  clear(): void {
+    this.query = '';
+    this.hits = [];
+    this.inHand = null;
+    this.paint(false);
   }
 }

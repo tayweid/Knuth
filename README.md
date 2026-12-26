@@ -280,6 +280,7 @@ Files in an `untracked/` folder are left out. More in
 | D D | Delete the cell (command mode; ⌘Z brings it back) |
 | ↑ / ↓ | Move to the cell above / below (command mode) |
 | Ctrl-Space | Complete a name from the live session |
+| ⌘F | Find and replace, across every cell (⌘G / ⇧⌘G step, Esc closes) |
 | ⌘⇧E | Switch between cells and the plain file |
 | ⌘S / ⌘O | Save / open |
 | ⇧⌘H | History (Mac app) |

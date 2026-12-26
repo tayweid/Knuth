@@ -3066,3 +3066,137 @@ body[data-view='grid'] #view-toggle .lbl-source { display: inline; }
 #course-folder button:hover { filter: brightness(1.15); }
 #course-folder button:focus-visible { outline: 2px solid var(--glass-ink-soft); outline-offset: 2px; }
 #course-folder button:disabled { opacity: 0.6; cursor: wait; }
+
+/* Find and replace (find-bar.ts): Plass's bar in Knuth's glass, floating
+   over the top right corner of the room. Gone while the history view has
+   the room or a table is open large (its own Find is in its head). */
+#find {
+  position: fixed;
+  top: calc(var(--topbar) + 10px);
+  right: calc(var(--room-right) + 10px);
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 6px 5px 3px;
+  font: 12px var(--sans);
+  color: var(--glass-ink);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  user-select: none;
+}
+
+#find[hidden],
+#find .find-row[hidden],
+:root.history-up #find,
+body:has(.viewer.large) #find {
+  display: none;
+}
+
+#find .find-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#find .find-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#find .find-field {
+  width: 190px;
+  height: 24px;
+  padding: 0 7px;
+  font: inherit;
+  color: var(--glass-ink);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--room-line);
+  border-radius: 6px;
+  outline: none;
+}
+
+#find .find-field::placeholder { color: var(--glass-ink-soft); }
+
+#find .find-field:focus {
+  border-color: rgba(157, 184, 214, 0.6);
+  box-shadow: 0 0 0 2px rgba(157, 184, 214, 0.16);
+}
+
+#find .find-count {
+  min-width: 62px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--glass-ink-soft);
+}
+
+#find.find-none .find-count { color: #e08a7c; }
+
+#find .find-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  font: inherit;
+  color: var(--glass-ink);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#find .find-btn:hover { background: rgba(255, 255, 255, 0.08); }
+
+#find .find-btn:disabled {
+  color: var(--glass-ink-soft);
+  opacity: 0.6;
+  cursor: default;
+  background: transparent;
+}
+
+#find .find-btn[aria-pressed='true'] {
+  color: #9db8d6;
+  background: rgba(157, 184, 214, 0.16);
+}
+
+#find .find-case {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#find .find-toggle {
+  min-width: 18px;
+  padding: 0 2px;
+  color: var(--glass-ink-soft);
+}
+
+#find .find-toggle svg { transition: transform 0.12s; }
+#find .find-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
+
+#find .find-one,
+#find .find-every {
+  padding: 0 8px;
+}
+
+/* A match: a tint behind the text and nothing that takes room, amber as
+   the Data view's Find marks a cell, the one in hand stronger. */
+.cm-line .find-match,
+.ProseMirror .find-match { background-color: rgba(201, 138, 29, 0.36); border-radius: 2px; }
+.cm-line .find-hand,
+.ProseMirror .find-hand { background-color: rgba(255, 170, 40, 0.9); border-radius: 2px; }
+/* Dark ink on the one in hand, whatever colour its code or prose had. */
+.cm-line .find-hand,
+.cm-line .find-hand span,
+.ProseMirror .find-hand,
+.ProseMirror .find-hand * { color: #17161a; }
+.grid td.find-match { background: rgba(201, 138, 29, 0.22); }
+.grid td.find-hand { background: rgba(201, 138, 29, 0.5); color: #fff; }

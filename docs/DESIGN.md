@@ -258,6 +258,27 @@ and makes pyrmd the computation half.
   alone: Python in the window (Pyodide) cannot open one, since the shell
   reads files as text. The old binary `.xls` is not read.
 
+## Find and replace
+
+- DECIDED (2026-12-25): **⌘F (Ctrl+F) opens a find and replace bar**, the
+  one Plass has, at the top right of the room: the selection is the
+  query, ⌘G and ⇧⌘G step, Escape closes and leaves the caret on the match
+  in hand. Replace and All sit in a second row behind the chevron. The
+  one option is match case.
+- It searches what can be typed into. In the cell view that is every
+  cell in order, code, scratch and text, stepping from cell to cell;
+  never an output, and never the package header while it is folded. In
+  the source view and in a plain file it is the whole file. In the grid
+  a match is a cell that holds the query, as in the Data view's Find, and
+  Replace rewrites every occurrence in that cell.
+- A match is a tint behind the text; nothing takes room, so no line moves
+  while the bar is open.
+- **Replace All is one ⌘Z.** Undo is each cell's own, so the replacement
+  is offered back in the toast, as a deleted cell is; in the grid it is
+  one step of the grid's undo.
+- Not searched: a text cell's formulas, the Session column, the history
+  view. A table opened large keeps the Find in its own head.
+
 ## File format: `.py`, percent format, outputs inside
 
 - The document is a plain `.py` file in the **percent format** — `# %%`

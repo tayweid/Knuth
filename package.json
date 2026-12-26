@@ -17,7 +17,7 @@
     "app:smoke": "node node_modules/claerbout/smoke.mjs --config app/knuth.json browser && node node_modules/claerbout/smoke.mjs --config app/knuth.json uv",
     "screenshots": "node --import tsx scripts/readme-screenshots.ts",
     "check:web": "node scripts/check-web-fresh.mjs",
-    "test": "node --import tsx src/format/round-trip.test.ts && node --import tsx src/format/csv.test.ts && node --import tsx src/kernel/protocol.test.ts && node --import tsx src/artifacts.test.ts && node --import tsx src/receipts.test.ts && node --import tsx src/contract.test.ts && node --import tsx src/kernel/pip-lines.test.ts && node --import tsx src/header.test.ts && node --import tsx src/prose/md-round.test.ts && node --import tsx src/shell.test.ts && node --import tsx src/plain-file.test.ts && node --import tsx src/export.test.ts",
+    "test": "node --import tsx src/format/round-trip.test.ts && node --import tsx src/format/csv.test.ts && node --import tsx src/kernel/protocol.test.ts && node --import tsx src/artifacts.test.ts && node --import tsx src/receipts.test.ts && node --import tsx src/contract.test.ts && node --import tsx src/kernel/pip-lines.test.ts && node --import tsx src/header.test.ts && node --import tsx src/prose/md-round.test.ts && node --import tsx src/shell.test.ts && node --import tsx src/plain-file.test.ts && node --import tsx src/export.test.ts && node --import tsx src/find.test.ts",
     "test:browser": "playwright test",
     "app:install-script": "node node_modules/claerbout/package.mjs --config app/knuth.json --install-script public/install"
   },

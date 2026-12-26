@@ -37,6 +37,7 @@ import { Onboarding } from './onboarding.ts';
 import { keepPlace } from './place.ts';
 import { exportName, shownName, TABLE_ROWS, toMarkdown, type ExportCell } from './export.ts';
 import { zoomColumn } from './column-zoom.ts';
+import { mountFindBar } from './find-bar.ts';
 import {
   answerRewinds,
   historyNote,
@@ -1102,6 +1103,15 @@ async function loadFigureFromDir(path: string): Promise<string | null> {
   }
 }
 
+/** A change the editors' own undo does not cover as one step (a cell
+ *  deleted or moved, a Replace All): for a while, ⌘Z takes it back. */
+function offerRestore(restore: () => void, message: string) {
+  pendingRestore = restore;
+  clearTimeout(restoreTimer);
+  restoreTimer = window.setTimeout(() => (pendingRestore = null), 15000);
+  toast(message);
+}
+
 const docView = new DocumentView(
   $('sheet'),
   kernel,
@@ -1111,12 +1121,7 @@ const docView = new DocumentView(
   },
   syncArtifacts,
   (run) => session?.ran(run),
-  (restore, message) => {
-    pendingRestore = restore;
-    clearTimeout(restoreTimer);
-    restoreTimer = window.setTimeout(() => (pendingRestore = null), 15000);
-    toast(message);
-  },
+  offerRestore,
   loadFigureFromDir,
 );
 
@@ -1134,6 +1139,20 @@ session = new Session(kernel, docView, {
 });
 docView.decorate = (id, row) => session?.decorate(id, row);
 docView.onDocument = () => session?.documentChanged();
+
+// Find and replace (find-bar.ts): ⌘F over the cells, the source view or
+// the grid. Not while the history view has the room, nor over a table
+// opened large, which has a Find of its own (viewers.ts).
+const findBar = mountFindBar({
+  surfaces: () => docView.findSurfaces(),
+  undoable: offerRestore,
+  available: () =>
+    !document.body.inert &&
+    !$('course-folder') &&
+    !document.documentElement.classList.contains('history-up') &&
+    !document.querySelector('.viewer.large'),
+});
+docView.onFind = () => findBar.touched();
 
 // The scroll rail in the frame's gutter (scroll-rail.ts, Plass's rail, with
 // Knuth's marks from rail-marks.ts): the cells and what the session says a
@@ -1621,7 +1640,14 @@ window.addEventListener(
       // Toggle between the raw source editor and the cell view.
       e.preventDefault();
       docView.setSource(!docView.isSource);
-    } else if (key === 'z' && !e.shiftKey && pendingRestore && document.body.dataset.view !== 'grid') {
+    } else if (
+      key === 'z' &&
+      !e.shiftKey &&
+      pendingRestore &&
+      // In the grid ⌘Z is the grid's own undo; from the find bar over
+      // it, the Replace All just made.
+      (document.body.dataset.view !== 'grid' || !!(e.target as Element).closest?.('#find'))
+    ) {
       // The undo the user means: reverse the structural change.
       e.preventDefault();
       e.stopPropagation();

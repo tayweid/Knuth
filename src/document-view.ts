@@ -64,6 +64,7 @@ import {
 import type { Kernel, NamespaceVar } from './kernel/kernel.ts';
 import { findHeader, headerPackages } from './header.ts';
 import { GridView, GridHistory, type GridSheets } from './grid.ts';
+import { type Surface, codeFind, codeSurface, proseFind, proseSurface } from './find-surfaces.ts';
 import { icon } from './icons.ts';
 import { indentOf } from './plain-file.ts';
 import { clearSafeSvgImages, createSafeSvgImage } from './safe-svg.ts';
@@ -150,6 +151,8 @@ interface CellView {
   /** Text cells: an always-editable ProseMirror view: no rendered/edit
    *  split, no overlay — the doc it holds IS the cell. */
   prose?: PMEditorView;
+  /** The editor as find and replace searches it (find-surfaces.ts). */
+  find?: Surface;
   /** Language/placeholder live in a compartment so kind switches keep the
    *  same editor — and with it, the undo history. */
   lang: Compartment;
@@ -413,6 +416,18 @@ export class DocumentView {
     });
   }
 
+  /** Find and replace (find-bar.ts) is told when what it searches may
+   *  have changed: an edit, a selection, a cell added, moved or gone,
+   *  another view. */
+  onFind?: () => void;
+
+  /** What find and replace searches, in document order: the grid, or the
+   *  editor of every cell showing (the whole file's, in the source view). */
+  findSurfaces(): Surface[] {
+    if (this.gridMode) return this.grid ? [this.grid] : [];
+    return this.cellViews().flatMap((v) => (v.find ? [v.find] : []));
+  }
+
   /** Every cell view in document order, cell zero first when it shows. */
   private cellViews(): CellView[] {
     const p = this.preambleView;
@@ -580,6 +595,7 @@ export class DocumentView {
     this.refreshRunControl(v);
     this.focusCell(v);
     this.onChange();
+    this.onFind?.();
   }
 
   private langFor(v: CellView): Extension {
@@ -823,9 +839,12 @@ export class DocumentView {
           reparsed.trailingNewline = this.doc.trailingNewline;
           this.doc = reparsed;
           this.onChange();
+          this.onFind?.();
         },
+        onPick: () => this.onFind?.(),
       });
       this.endZone.before(this.grid.root);
+      this.onFind?.();
       return;
     }
     if (this.sourceMode) {
@@ -842,6 +861,7 @@ export class DocumentView {
       this.preambleView = this.buildView(pseudo, true);
       this.endZone.before(this.preambleView.root);
       this.markAllStale();
+      this.onFind?.();
       return;
     }
     // The jupytext header (or any preamble) is the implicit cell zero —
@@ -864,6 +884,7 @@ export class DocumentView {
     }
     // A fresh page means a fresh session: nothing has run yet.
     this.markAllStale();
+    this.onFind?.();
   }
 
   private allRunnable(): CellView[] {
@@ -1406,6 +1427,7 @@ export class DocumentView {
     const hasHeader = findHeader(lines) !== null;
     summary.hidden = !hasHeader;
     v.root.classList.toggle('packages-folded', hasHeader && !this.packagesOpen);
+    this.onFind?.();
     if (!hasHeader) return;
     const packages = headerPackages(lines);
     summary.textContent = '';
@@ -1449,8 +1471,10 @@ export class DocumentView {
           this.markStaleFrom(v); // no-op for scratch
           this.onChange();
         }),
+        codeFind(() => this.onFind?.()),
       ],
     });
+    v.find = codeSurface(v.editor, v.row);
     v.body.append(v.editor.dom);
   }
 
@@ -1485,6 +1509,7 @@ export class DocumentView {
         history(),
         copyTextWithoutItsBlock(),
         textPlaceholder('Write…'),
+        proseFind(() => this.onFind?.()),
       ],
     });
     let view!: PMEditorView;
@@ -1526,6 +1551,7 @@ export class DocumentView {
       },
     });
     v.prose = view;
+    v.find = proseSurface(view, v.row);
     v.body.append(view.dom);
   }
 
@@ -1741,6 +1767,7 @@ export class DocumentView {
     this.focusCell(view);
     this.paintZones();
     this.onChange();
+    this.onFind?.();
   }
 
   private insertAt(i: number, kind: NewCellKind) {
@@ -1778,6 +1805,7 @@ export class DocumentView {
     this.paintZones();
     this.markStaleFromIndex(i);
     this.onChange();
+    this.onFind?.();
     if (this.views.length === 0) this.insertAtEnd('program');
     if (undoable) this.onUndoable?.(
       () => this.spliceIn(Math.min(i, this.views.length), cell),
@@ -1823,6 +1851,7 @@ export class DocumentView {
     v.editor?.requestMeasure();
     this.paintZones();
     this.onChange();
+    this.onFind?.();
     v.row.classList.remove('just-moved');
     void v.row.offsetWidth;
     v.row.classList.add('just-moved');
