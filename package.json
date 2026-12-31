@@ -22,9 +22,9 @@
     "app:install-script": "node node_modules/claerbout/package.mjs --config app/knuth.json --install-script public/install"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.64.1",
     "@types/markdown-it": "^14.2.0",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.2.1"
@@ -39,17 +39,17 @@
     "claerbout": "https://github.com/tayweid/claerbout/archive/refs/tags/v0.2.23.tar.gz",
     "codemirror": "^6.0.2",
     "dompurify": "^3.4.17",
-    "katex": "^0.18.4",
+    "katex": "^0.19.0",
     "markdown-it": "^15.0.2",
     "prosemirror-commands": "1.7.2",
     "prosemirror-history": "1.5.1",
     "prosemirror-inputrules": "1.5.1",
     "prosemirror-keymap": "1.2.3",
     "prosemirror-model": "1.25.12",
-    "prosemirror-schema-basic": "1.2.4",
+    "prosemirror-schema-basic": "1.2.5",
     "prosemirror-schema-list": "1.5.1",
     "prosemirror-state": "1.4.4",
     "prosemirror-transform": "1.12.0",
-    "prosemirror-view": "1.42.6"
+    "prosemirror-view": "1.42.7"
   }
 }
