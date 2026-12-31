@@ -1,4 +1,34 @@
-# Claerbout Autosave: Spec
+# Knuth Track Changes
+
+Knuth.app records the notebook and its outputs at file writes. The
+`trackChanges: "knuth"` configuration uses Claerbout v0.2.26. The History
+tile opens the shared panel, which remembers the scope for each notebook.
+
+- **Notebook and associated files** includes the open notebook, its
+  `values.json` and generated figures. Figure receipts name SVGs and
+  the kernel reports the figures it produced on a successful persist.
+  A PNG belongs only when the version 1 `.knuth-artifacts.json` manifest
+  lists it as a generated companion. Other notebooks can use the same
+  folder and its ownership manifest. To include a CSV or other input kept
+  alongside the notebook, choose Whole folder.
+- **File only** records and restores the open file. Plain text documents
+  have no generated companions.
+- **Whole folder** widens the scope to the notebook’s containing folder.
+
+Knuth tells the shell which file it opened. A write is bracketed by
+`knuthTrack` begin and finish messages so the shell can read the files
+on disk before and after. This covers native Python writes, including an
+engine-inserted header or converted notebook JSON, and the Pyodide app’s
+shell writes. A failed write cancels its checkpoint. Opening a clean
+document reads its history. The browser edition keeps its existing file
+saves and folder permissions.
+
+## Previous Claerbout autosave specification
+
+The following design describes the project record used by earlier
+versions of the shell. Its local `claerbout-autosave` branch can supply
+older versions in Track Changes.
+
 
 ## Goal
 Every project in Plass and Knuth keeps a full, unpruned git record of every edit, from start to finish. Think of it as a GPX track for research. The aim is reproducible science and research integrity. It can't stop a determined cheater, but it changes the question from "can you prove guilt?" to "can you show a clean path from start to finish?"

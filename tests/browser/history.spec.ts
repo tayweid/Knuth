@@ -15,6 +15,8 @@ interface Disk {
 }
 interface Probe {
   __disk: Disk;
+  __track?: boolean;
+  __saveAs?: string;
   __log: string[];
   __sent: Array<Record<string, unknown>>;
   /** 'shell': answered as the shell answers, the view a flag; else the
@@ -55,6 +57,13 @@ test.beforeEach(async ({ page }) => {
           probe.__sent.push(message);
           const path = message.path as string;
           switch (message.type) {
+            case 'saveAs':
+              return { path: probe.__saveAs ?? null };
+            case 'document':
+              return { path, trackChanges: !!probe.__track };
+            case 'knuthTrack':
+              if (!probe.__track) return null;
+              return message.action === 'begin' ? { token: 'snapshot' } : { ok: true };
             case 'read': {
               const file = probe.__disk[path];
               return file
@@ -703,4 +712,61 @@ test('a plain tab has no History item and no History tile', async ({ page }) => 
   const pod = await page.locator('#doc-pod').evaluate((element) => element.getBoundingClientRect().left);
   const after = await page.locator('#new-window').evaluate((element) => element.getBoundingClientRect().right);
   expect(pod).toBe(after + 6);
+});
+
+test('Track Changes registers the notebook and brackets native saves with its own generated files', async ({ page }) => {
+  await page.addInitScript(() => {
+    const probe = window as unknown as ProbeWindow;
+    probe.__track = true;
+    probe.__disk['/tmp/week-3/.knuth-artifacts.json'] = {
+      text: JSON.stringify({ version: 1, figures: ['figs/chart.svg', 'figs/other.svg'], pngs: ['figs/chart.png', 'figs/other.png'] }), modified: 1,
+    };
+  });
+  await open(page, '# %%\nx = 1\n#-> figs/chart.svg\n');
+  const wanted = ['fit.py', 'values.json', 'figs/chart.svg', 'figs/chart.png'];
+  const messages = () => sent(page, 'knuthTrack');
+  await expect.poll(async () => (await messages()).find((m) => m.action === 'members')?.paths).toEqual(wanted);
+  expect((await messages()).every((m) => m.action === 'members')).toBe(true);
+  await expect(page.locator('#history-tile')).toHaveAccessibleName('Knuth Track Changes');
+  await page.locator('.cell .cm-content').first().press('End');
+  await page.keyboard.type('0');
+  await page.keyboard.press('Meta+s');
+  await expect.poll(async () => (await messages()).some((m) => m.action === 'finish' && m.reason === 'Saved')).toBe(true);
+  const changes = (await messages()).filter((m) => m.action !== 'members');
+  expect(changes[0]).toMatchObject({ action: 'begin', document: DOC, courseCopy: false });
+  expect(changes.find((m) => m.action === 'finish')).toMatchObject({ document: DOC, token: 'snapshot' });
+  expect(changes.every((m) => !(m.paths as string[]).some((f) => f.includes('other')))).toBe(true);
+  expect(await sent(page, 'autosave')).toEqual([]);
+});
+
+test('a completed native cell run brackets the folder write with its notebook identity', async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as ProbeWindow).__track = true; });
+  await open(page, '# %%\nanswer = 41 + 1\n');
+  await expect(page.locator('#history-tile')).toHaveAccessibleName('Knuth Track Changes');
+  await page.locator('.cell .run').first().click();
+  const reports = () => sent(page, 'knuthTrack');
+  await expect.poll(async () => (await reports()).find((m) => m.action === 'finish' && m.reason === 'Cell run [1]')).toMatchObject({
+    document: DOC, paths: ['fit.py', 'values.json'], token: 'snapshot',
+  });
+  expect(await sent(page, 'autosave')).toEqual([]);
+});
+
+test('the first desktop save records the file chosen in the Save dialog', async ({ page }) => {
+  await page.addInitScript((path) => {
+    const probe = window as unknown as ProbeWindow;
+    probe.__track = true;
+    probe.__saveAs = path;
+  }, DOC);
+  await page.goto('/');
+  await expect(page.locator('#history-tile')).toHaveAccessibleName('Knuth Track Changes');
+  await page.locator('.cell .cm-content').first().click();
+  await page.keyboard.type('answer = 42');
+  await page.keyboard.press('Meta+s');
+  await expect(page.locator('#file-name')).toHaveText('fit.py');
+  const changes = await sent(page, 'knuthTrack');
+  expect(changes.filter((m) => m.action === 'begin' || m.action === 'finish').map((m) => [m.action, m.document, m.paths])).toEqual([
+    ['begin', DOC, ['fit.py', 'values.json']],
+    ['finish', DOC, ['fit.py', 'values.json']],
+  ]);
+  expect(await disk(page)).toContain('answer = 42');
 });

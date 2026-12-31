@@ -57,7 +57,7 @@ export interface FileHooks {
   /** Documents by path, answered by the engine (null: no engine).
    *  `sheet` names an Excel workbook's sheet. */
   openPath?(path: string, sheet?: string): Promise<DocumentResult | null>;
-  savePath?(path: string, text: string): Promise<SavedResult | null>;
+  savePath?(path: string, text: string, purpose?: 'document'): Promise<SavedResult | null>;
   statPath?(path: string): Promise<StatResult | null>;
   renamePath?(path: string, name: string): Promise<RenamedResult | null>;
   persist?(): Promise<PersistedResult | null>;
@@ -805,7 +805,7 @@ export class FileManager {
     if (!path || !this.hooks.savePath) return 'it has no file';
     const text = serializeDocument(this.hooks.getDoc());
     const before = this.changes;
-    const saved = await this.hooks.savePath(path, text);
+    const saved = await this.hooks.savePath(path, text, 'document');
     if (!saved) return 'the engine is not running'; // the next change retries
     if (saved.error) {
       if (!this.saveFailedNotified) {
@@ -900,7 +900,7 @@ export class FileManager {
     if (!this.hooks.savePath) return false;
     const text = serializeDocument(this.hooks.getDoc());
     const before = this.changes;
-    const saved = await this.hooks.savePath(path, text);
+    const saved = await this.hooks.savePath(path, text, 'document');
     if (!saved || saved.error) {
       this.hooks.message(`Could not save: ${saved?.error ?? 'the engine is not running'}`);
       return false;

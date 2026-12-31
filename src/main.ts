@@ -27,7 +27,8 @@ import { delimiterFor } from './format/csv.ts';
 import { serializeDocument, type KnuthDocument } from './format/percent.ts';
 import { courseFile, offerCourseFolder } from './course-link.ts';
 import { DEFAULT_DOC_NAME, FileManager, basename, dirname, isCellDocument, isNotebook, isWorkbook } from './file-manager.ts';
-import { figureRefs, unnamedFigures } from './artifacts.ts';
+import { NotebookHistory } from './track-changes.ts';
+import { ARTIFACT_MANIFEST, figureRefs, isFigureName, parseOwnedFigures, unnamedFigures } from './artifacts.ts';
 import { Session } from './session.ts';
 import { attachScrollRail } from './scroll-rail.ts';
 import { cellMarks } from './rail-marks.ts';
@@ -896,7 +897,6 @@ async function shellSave(path: string, text: string): Promise<SavedResult | null
     const now = await askShell<ShellFile>({ type: 'read', path });
     // A notebook holds its figures inside itself: the figs/ files its
     // output lines name, once the folder has them (as files.py reads them).
-    await foldersWritten();
     const figures: Record<string, string> = {};
     for (const ref of figureRefs(text)) {
       const svg = await shellIO.read(`${dirname(path)}/${ref}`);
@@ -945,12 +945,7 @@ const files = filesViaShell
         isWorkbook(path) || isNotebook(path)
           ? openByEngine(path, sheet)
           : opensViaShell ? shellOpen(path) : kernel.openPath(path),
-      save: async (path: string, text: string) => {
-        // The engine puts a notebook's figures in from figs/ (files.py):
-        // let the folder's write after a run land first.
-        if (isNotebook(path)) await foldersWritten();
-        return kernel.savePath(path, text);
-      },
+      save: (path: string, text: string) => kernel.savePath(path, text),
       stat: (path: string) => kernel.statPath(path),
       rename: (path: string, name: string) => kernel.renamePath(path, name),
     };
@@ -984,7 +979,67 @@ const shellIO: PathIO = {
  *  write of the folder keeps of them (session.py, artifacts). */
 const shownFigures = () => unnamedFigures(serializeDocument(docView.doc));
 
+const tracking = new NotebookHistory(shell, (notice) => window.setTimeout(() => toast(notice), 0));
+let historyFile: string | null | undefined;
+let writtenFigures: string[] = [];
+
+async function historyMembers(path: string, text: string, names: readonly string[], courseCopy: boolean) {
+  const paths = [basename(path)];
+  if (isCellDocument(path)) {
+    if (!courseCopy) paths.push('values.json');
+    const figures = new Set([...figureRefs(text), ...names.filter(isFigureName).map((name) => `figs/${name}.svg`)]);
+    if (figures.size) {
+      const manifest = parseOwnedFigures(await shellIO.read(`${dirname(path)}/${ARTIFACT_MANIFEST}`) || '{}');
+      for (const figure of figures) {
+        paths.push(figure);
+        const name = figure.slice('figs/'.length, -'.svg'.length);
+        if (manifest.pngs.has(name)) paths.push(`figs/${name}.png`);
+      }
+    }
+  }
+  return { document: path, courseCopy, paths };
+}
+
+function updateHistoryFile() {
+  if (!shell || restoring || historyFile === fileManager.path) return;
+  const path = fileManager.path;
+  historyFile = path;
+  writtenFigures = [];
+  const text = path && isCellDocument(path) ? serializeDocument(docView.doc) : '';
+  const course = fileManager.courseCopy;
+  void tracking.opened(path, () => historyMembers(path!, text, [], course)).then(() => {
+    if (!tracking.enabled) return;
+    historyTile.title = 'Knuth Track Changes (⇧⌘H)';
+    historyTile.setAttribute('aria-label', 'Knuth Track Changes');
+    historyTile.querySelector('.lbl')!.textContent = 'Knuth Track Changes';
+  });
+}
+
+async function savePath(path: string, text: string, purpose?: 'document') {
+  // Both notebook converters embed SVGs from the folder. Wait before
+  // opening the write bracket, so the artifact writer can finish.
+  if (isNotebook(path)) await foldersWritten();
+  if (!shell || !purpose) return files.save(path, text);
+  const names = path === historyFile ? writtenFigures : [];
+  const course = fileManager.courseCopy;
+  return tracking.write(() => historyMembers(path, text, names, course), 'Saved', () => files.save(path, text));
+}
+
 async function persistContract(): Promise<PersistedResult | null> {
+  const path = fileManager.path;
+  if (!shell || !path || !isCellDocument(path)) return writeSessionFiles();
+  const text = serializeDocument(docView.doc);
+  const previous = writtenFigures;
+  const course = fileManager.courseCopy;
+  const reason = ranCells.length ? `Cell run [${ranCells.join(', ')}]${ranRaised ? ' (error)' : ''}` : 'Saved outputs';
+  return tracking.write(async (result?: PersistedResult) => {
+    const names = result?.figures ?? previous;
+    if (result?.figures && fileManager.path === path) writtenFigures = names;
+    return historyMembers(path, text, names, course);
+  }, reason, () => fileManager.path === path ? writeSessionFiles() : Promise.resolve(null));
+}
+
+async function writeSessionFiles(): Promise<PersistedResult | null> {
   if (!filesViaShell) return kernel.persist(shownFigures());
   const root = fileManager.root;
   if (!root) return null;
@@ -1036,7 +1091,11 @@ function syncArtifacts() {
   if (fileManager?.path || (fileManager?.root && fileManager.inShell)) {
     // By path, the contract goes into the document's folder: written by
     // the kernel, or by the page through the shell.
-    scheduleArtifacts(() => fileManager.persist());
+    const path = fileManager.path;
+    const root = fileManager.root;
+    scheduleArtifacts(async () => {
+      if (fileManager.path === path && fileManager.root === root) await fileManager.persist();
+    });
     return;
   }
   if (fileManager?.inShell) {
@@ -1243,7 +1302,8 @@ docView.onRunDone = (cell, ok) => {
       runReport = null;
       const raised = ranRaised;
       ranRaised = false;
-      reportCellRun(shell, ranCells.splice(0), raised);
+      const cells = ranCells.splice(0);
+      if (!tracking.enabled) reportCellRun(shell, cells, raised);
     }
   })();
 };
@@ -1456,7 +1516,7 @@ fileManager = new FileManager({
     // its variables stay, and relative paths resolve in the new folder.
     kernel.moveTo?.(fileManager.root, path);
   },
-  onState: repaintName,
+  onState: () => { repaintName(); updateHistoryFile(); },
   message: toast,
   getFigures: () => docView.collectFigures(),
   setFigures: (figures) => docView.restoreFigures(figures),
@@ -1480,7 +1540,7 @@ fileManager = new FileManager({
   // moves, so the cell that is running keeps its live output.
   setPreamble: (lines) => docView.setPreamble(lines),
   openPath: files.open,
-  savePath: files.save,
+  savePath,
   statPath: files.stat,
   renamePath: files.rename,
   persist: persistContract,
@@ -1553,6 +1613,7 @@ const documentReady = (async () => {
   // figure receipts now that figs/ is reachable.
   if (restored && (fileManager.dir || fileManager.root)) docView.hydrateAll();
   restoring = false;
+  updateHistoryFile();
   // A reloaded tab: the browser dropped its OK to write the file.
   if (fileManager.writeBlocked) offerWrite();
 })();

@@ -70,11 +70,16 @@
 export interface ShellMessage {
   type:
     | 'open' | 'saveAs' | 'read' | 'write' | 'stat' | 'rename' | 'remove' | 'choose' | 'status' | 'error'
-    | 'ready' | 'update' | 'autosave' | 'history' | 'saved' | 'unsaved';
-  action?: 'install' | 'open' | 'bounds' | 'close';
+    | 'ready' | 'update' | 'autosave' | 'history' | 'saved' | 'unsaved' | 'document' | 'knuthTrack';
+  action?: 'install' | 'open' | 'bounds' | 'close' | 'members' | 'begin' | 'finish' | 'cancel';
+  document?: string;
+  paths?: string[];
+  courseCopy?: boolean;
+  token?: string;
+  reason?: string;
   /** `history`: the room's box, CSS px, for the view over it. */
   inline?: Box;
-  path?: string;
+  path?: string | null;
   text?: string;
   png?: Uint8Array;
   name?: string;

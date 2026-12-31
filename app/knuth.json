@@ -11,7 +11,7 @@
   "scheme": "knuth",
   "setupPage": "setup.html",
   "defaultDocument": "Knuth.py",
-  "autosave": true,
+  "trackChanges": "knuth",
   "engine": {
     "args": ["-m", "knuth", "serve"],
     "marker": "server.py",
@@ -39,7 +39,6 @@
     "run": "#run-all",
     "written": "values.json",
     "json": { "answer": 42 },
-    "autosave": ["knuth: session open", "knuth: cell run [1]"],
     "history": "#history-tile",
     "room": "#layout"
   },

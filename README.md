@@ -253,17 +253,18 @@ Knuth opens more than notebooks:
 - **Code and text** in about a hundred other languages (Markdown, R,
   Julia, LaTeX, JSON, shell, …) open in a plain editor with highlighting.
 
-## History
+## Track Changes
 
-In the Mac app, **History** (⇧⌘H) shows the project as it was at each
-run, and every minute in between. Go back to any point and carry on.
+In Knuth.app, open **Track Changes** (⇧⌘H) to see earlier versions. A
+notebook’s history includes `values.json`, its generated SVG figures
+and the PNG companions Knuth owns. Choose the file alone to
+restore just the notebook, or choose the whole folder to include other
+work beside it. Knuth remembers the choice for that notebook.
 
-It's kept with git, on a branch of its own (`claerbout-autosave`). Your
-branches and commits are never touched and nothing is pushed. A project
-folder that isn't a git repository yet becomes one, except your home
-folder, Desktop, Documents, Downloads and cloud-synced folders themselves.
-Files in an `untracked/` folder are left out. More in
-[AUTOSAVE.md](./docs/AUTOSAVE.md).
+A save records the bytes written by the selected Python backend. Cell
+runs also record the outputs written to disk. Track Changes can show
+versions from ordinary Git commits and from the older
+`claerbout-autosave` record. [How Knuth keeps versions](./docs/AUTOSAVE.md)
 
 ## Keys
 
@@ -283,7 +284,7 @@ Files in an `untracked/` folder are left out. More in
 | ⌘F | Find and replace, across every cell (⌘G / ⇧⌘G step, Esc closes) |
 | ⌘⇧E | Switch between cells and the plain file |
 | ⌘S / ⌘O | Save / open |
-| ⇧⌘H | History (Mac app) |
+| ⇧⌘H | Track Changes (Mac app) |
 
 The buttons down the left side add cells, run everything, re-run only
 what your edits made out of date, and stop.
