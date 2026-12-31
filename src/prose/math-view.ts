@@ -73,6 +73,7 @@ export class MathView implements NodeView {
 let editorOpen = false;
 
 export function openMathEditor(view: EditorView, pos: number) {
+  if (view.editable === false) return;
   const node = view.state.doc.nodeAt(pos);
   if (!node || (node.type !== schema.nodes.math_inline && node.type !== schema.nodes.math_display)) return;
   if (editorOpen) return;

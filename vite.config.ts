@@ -14,7 +14,7 @@ export default defineConfig({
   // page's policy (index.html) says font-src 'self', so the shell refused
   // the font. A file is what the policy already allows; the limit goes to
   // 0 rather than the policy being loosened.
-  build: { assetsInlineLimit: 0 },
+  build: { assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'historical.html'] } },
   // Fixed port, one below Plass's 5199 — failing beats silently coming up
   // on another port once file-handler/PWA testing points at this origin.
   server: {

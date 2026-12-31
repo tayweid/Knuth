@@ -21,7 +21,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { Compartment, EditorSelection, Prec, RangeSet, RangeSetBuilder, countColumn, type Extension } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState as CodeState, Prec, RangeSet, RangeSetBuilder, countColumn, type Extension } from '@codemirror/state';
 import { indentLess, indentMore } from '@codemirror/commands';
 import {
   acceptCompletion,
@@ -367,7 +367,7 @@ export class DocumentView {
 
   constructor(
     private container: HTMLElement,
-    private kernel: Kernel,
+    private kernel: Kernel | null,
     private onChange: () => void,
     /** A program cell finished cleanly — namespace/artifacts moved. */
     private onProgramRun?: () => void,
@@ -381,6 +381,8 @@ export class DocumentView {
     /** Resolve a figs/<name>.svg receipt to SVG text (project folder). */
     private loadFigure?: (path: string) => Promise<string | null>,
   ) {
+    // A historical view has no execution or editing commands.
+    if (!kernel) return;
     // Command mode (Jupyter's): Esc out of a cell's editor selects the
     // cell, its row holding the focus so no key types, and the keys act on
     // it (commandKey). Esc is read last, as it bubbles out to the window,
@@ -630,12 +632,12 @@ export class DocumentView {
       indentUnit.of(this.plainFile ? this.plainIndent : '    '),
       wrapHang,
       lineNumbers(),
-      lineNumberMarkers.of(RangeSet.of(
+      this.kernel ? lineNumberMarkers.of(RangeSet.of(
         new RunMarker(() => {
-          if (v.running) this.kernel.interrupt();
+          if (v.running) this.kernel?.interrupt();
           else if (!v.working) void this.runCell(v);
         }).range(0),
-      )),
+      )) : [],
     ];
   }
 
@@ -830,7 +832,7 @@ export class DocumentView {
         history: this.gridHistory,
         delimiter: this.gridDelimiter ?? ',',
         lines,
-        readOnly: !!this.gridSheets,
+        readOnly: !this.kernel || !!this.gridSheets,
         sheets: this.gridSheets ?? undefined,
         onChange: (edited) => {
           const text =
@@ -1117,7 +1119,7 @@ export class DocumentView {
 
   /** Run one code cell; resolves true when it finished cleanly. */
   private async runCell(v: CellView): Promise<boolean> {
-    if (v.cell.kind === 'text' || v.running) return false;
+    if (!this.kernel || v.cell.kind === 'text' || v.running) return false;
     if (this.onRunStart?.(v.id) === false) return false;
     const batch = this.batch;
     const started = performance.now();
@@ -1380,7 +1382,7 @@ export class DocumentView {
     row.append(body);
     // The grip a cell is dragged by (moving cells, below): in the margin
     // left of the row, shown under the pointer. Cell zero never moves.
-    if (!isPreamble) {
+    if (this.kernel && !isPreamble) {
       const grip = document.createElement('button');
       grip.type = 'button';
       grip.className = 'cell-grip';
@@ -1457,9 +1459,9 @@ export class DocumentView {
     v.editor = new EditorView({
       doc: initial,
       extensions: [
-        escapeBeforeHints,
-        this.cellKeymap(v),
-        this.trackFocus(v),
+        this.kernel ? escapeBeforeHints : CodeState.readOnly.of(true),
+        this.kernel ? this.cellKeymap(v) : EditorView.editable.of(false),
+        this.kernel ? this.trackFocus(v) : CodeState.changeFilter.of(tr => !tr.docChanged),
         minimalSetup,
         oneDark,
         v.lang.of(this.langFor(v)),
@@ -1482,7 +1484,7 @@ export class DocumentView {
    *  kernel's knuth.complete — Jedi, or the standard library's completer).
    *  Offered after a "." or two typed letters, and on Ctrl-Space. */
   private async completions(context: CompletionContext): Promise<CompletionResult | null> {
-    if (this.plainFile || !this.kernel.complete || !this.kernel.isReady) return null;
+    if (this.plainFile || !this.kernel?.complete || !this.kernel.isReady) return null;
     const word = context.matchBefore(/[A-Za-z_][A-Za-z0-9_]*/);
     const afterDot = context.state.sliceDoc(Math.max(0, (word?.from ?? context.pos) - 1), word?.from ?? context.pos) === '.';
     if (!context.explicit && !afterDot && (!word || word.to - word.from < 2)) return null;
@@ -1500,7 +1502,7 @@ export class DocumentView {
   private buildProse(v: CellView) {
     const state = EditorState.create({
       doc: mdToDoc(textProse(v.cell)).doc,
-      plugins: [
+      plugins: !this.kernel ? [] : [
         // First, so its Shift-Enter/Backspace/arrow bindings beat
         // proseKeymap's own (hard-break Shift-Enter, joining Backspace).
         pmKeymap(this.textCellKeymap(v)),
@@ -1515,11 +1517,12 @@ export class DocumentView {
     let view!: PMEditorView;
     view = new PMEditorView(null, {
       state,
+      editable: () => this.kernel !== null,
       nodeViews: {
         math_inline: (node, nv, getPos) => new MathView(node, nv, getPos),
         math_display: (node, nv, getPos) => new MathView(node, nv, getPos),
       },
-      handleDOMEvents: {
+      handleDOMEvents: !this.kernel ? {} : {
         focus: () => {
           this.setCurrent(v);
           return false;
@@ -1542,6 +1545,7 @@ export class DocumentView {
       // a bare selection/focus transaction (that would be pointless churn
       // and risks the file changing under a click that touched nothing).
       dispatchTransaction: (tr) => {
+        if (!this.kernel && tr.docChanged) return;
         const next = view.state.apply(tr);
         view.updateState(next);
         if (!tr.docChanged) return;
@@ -1688,6 +1692,7 @@ export class DocumentView {
   private buildZone(v: CellView | null): HTMLElement {
     const zone = document.createElement('div');
     zone.className = 'insert-zone';
+    if (!this.kernel) return zone;
     const inner = document.createElement('div');
     inner.className = 'insert-actions';
     const kinds: Array<[NewCellKind, string, string, string]> = [

@@ -1,7 +1,7 @@
 # Knuth Track Changes
 
 Knuth.app records the notebook and its outputs at file writes. The
-`trackChanges: "knuth"` configuration uses Claerbout v0.2.26. The History
+`trackChanges: "knuth"` configuration uses Claerbout v0.2.27. The History
 tile opens the shared panel, which remembers the scope for each notebook.
 
 - **Notebook and associated files** includes the open notebook, its
@@ -20,7 +20,9 @@ Knuth tells the shell which file it opened. A write is bracketed by
 on disk before and after. This covers native Python writes, including an
 engine-inserted header or converted notebook JSON, and the Pyodide app’s
 shell writes. A failed write cancels its checkpoint. Opening a clean
-document reads its history. The browser edition keeps its existing file
+document reads its history. Open in editor shows the selected file in a
+separate read-only window with the recorded cells, outputs and figures.
+The Source button shows the exact saved text. The preview runs no Python. The browser edition keeps its existing file
 saves and folder permissions.
 
 ## Previous Claerbout autosave specification

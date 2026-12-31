@@ -1,0 +1,19 @@
+.track-preview #rail, .track-preview #hud { display: none; }
+.track-preview #toolbar { padding-left: max(84px, env(titlebar-area-x, 0px)); gap: 12px; user-select: none; -webkit-app-region: drag; }
+.track-preview #toolbar strong, .track-preview #toolbar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-preview #toolbar strong { font-size: 13px; color: #eee; }
+.track-preview #toolbar span { color: #aaa; font-size: 12px; }
+.track-preview #toolbar button { margin-left: auto; font: inherit; color: inherit; background: none; border: 1px solid #555; border-radius: 5px; padding: 4px 9px; -webkit-app-region: no-drag; cursor: pointer; }
+.track-preview [hidden] { display: none !important; }
+#historical-source, #historical-error, .historical-image {
+  position: fixed; inset: 45px 8px 8px; overflow: auto; margin: 0; padding: 20px;
+  box-sizing: border-box; border-radius: 9px; background: #242426; color: #e6e4df;
+}
+#historical-source { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.55 ui-monospace, monospace; }
+.historical-image { display: grid; place-items: start center; }
+.historical-image img { max-width: 100%; height: auto; }
+.track-preview #layout { left: 8px; }
+.track-preview .cell-grip, .track-preview .insert-actions, .track-preview .run { display: none; }
+.track-preview .cell-figures img { max-width: 100%; }
+
+#historical-notice { margin: 0; font-size: 12px; color: #c5beb7; }

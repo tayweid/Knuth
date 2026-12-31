@@ -261,6 +261,10 @@ and the PNG companions Knuth owns. Choose the file alone to
 restore just the notebook, or choose the whole folder to include other
 work beside it. Knuth remembers the choice for that notebook.
 
+Select a version to see what changed, then **Open in editor** to read a
+recorded file in its own window. Notebook cells show their saved outputs.
+**Source** shows the original text, including the JSON for Jupyter files.
+
 A save records the bytes written by the selected Python backend. Cell
 runs also record the outputs written to disk. Track Changes can show
 versions from ordinary Git commits and from the older

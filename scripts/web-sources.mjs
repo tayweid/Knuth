@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = new URL('../', import.meta.url);
 const TREES = ['src', 'public'];
-const FILES = ['index.html', 'vite.config.ts', 'tsconfig.json', 'package-lock.json'];
+const FILES = ['index.html', 'historical.html', 'vite.config.ts', 'tsconfig.json', 'package-lock.json'];
 // Test corpora and unit tests do not reach the bundle, and Finder's
 // .DS_Store is on this Mac only: counting it made a stamp CI never matches.
 const SKIP = /(\.test\.ts$|\/corpus\/|\/\.DS_Store$)/;
