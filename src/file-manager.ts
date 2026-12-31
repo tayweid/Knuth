@@ -423,6 +423,10 @@ export class FileManager {
     writeAutosaveOff(off);
   }
 
+  get rewinding(): boolean {
+    return this.held;
+  }
+
   /** A rewind's `save` (the shell's history view; main.ts): the document
    *  written now through ⌘S's write, and the autosave held until the
    *  rewind's reload. Null once the disk holds the document, at once when

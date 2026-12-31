@@ -17,6 +17,10 @@ interface Probe {
   __disk: Disk;
   __track?: boolean;
   __saveAs?: string;
+  __holdRun?: boolean;
+  __finishRun?: () => void;
+  __holdOutputs?: boolean;
+  __finishOutputs?: () => void;
   __log: string[];
   __sent: Array<Record<string, unknown>>;
   /** 'shell': answered as the shell answers, the view a flag; else the
@@ -127,10 +131,15 @@ test.beforeEach(async ({ page }) => {
             this.reply({ type: 'attached', protocol: msg.protocol, session: msg.session, resumed: false });
             this.reply({ type: 'ready' });
             break;
-          case 'run':
-            if (/raise/.test(msg.code)) this.reply({ type: 'error', id: msg.id, traceback: 'ValueError: no fit' });
-            else this.reply({ type: 'done', id: msg.id, result: null });
+          case 'run': {
+            const finish = () => {
+              if (/raise/.test(msg.code)) this.reply({ type: 'error', id: msg.id, traceback: 'ValueError: no fit' });
+              else this.reply({ type: 'done', id: msg.id, result: null });
+            };
+            if (probe.__holdRun) probe.__finishRun = finish;
+            else finish();
             break;
+          }
           case 'save': {
             const saved = write(msg.path, msg.text);
             this.reply({ type: 'saved', id: msg.id, path: msg.path, modified: saved.modified });
@@ -141,9 +150,12 @@ test.beforeEach(async ({ page }) => {
             this.reply({ type: 'stat', id: msg.id, path: msg.path, modified: file ? file.modified : null });
             break;
           }
-          case 'persist':
-            this.reply({ type: 'persisted', id: msg.id, root: '/tmp/week-3', values: 0, figures: [] });
+          case 'persist': {
+            const finish = () => this.reply({ type: 'persisted', id: msg.id, root: '/tmp/week-3', values: 0, figures: [] });
+            if (probe.__holdOutputs) probe.__finishOutputs = finish;
+            else finish();
             break;
+          }
           case 'artifacts':
             this.reply({ type: 'artifacts', id: msg.id, values: {}, figures: {} });
             break;
@@ -769,4 +781,59 @@ test('the first desktop save records the file chosen in the Save dialog', async 
     ['finish', DOC, ['fit.py', 'values.json']],
   ]);
   expect(await disk(page)).toContain('answer = 42');
+});
+
+test('a restore flushes pending cell outputs before it confirms the notebook save', async ({ page }) => {
+  await page.addInitScript(() => {
+    const probe = window as unknown as ProbeWindow;
+    probe.__track = true;
+    probe.__holdOutputs = true;
+  });
+  await open(page, '# %%\nanswer = 42\n');
+  await expect(page.locator('#history-tile')).toHaveAccessibleName('Knuth Track Changes');
+  await page.locator('.cell .run').first().click();
+  await expect(page.locator('.cell.running')).toHaveCount(0);
+  await fire(page, 'save', { id: 'before-restore', reason: 'rewind' });
+  // The run's output starts after the debounce, then stays in flight.
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as ProbeWindow).__finishOutputs)).toBe(true);
+  expect(await sent(page, 'saved')).toEqual([]);
+  await page.evaluate(() => (window as unknown as ProbeWindow).__finishOutputs!());
+  await expect.poll(() => sent(page, 'saved')).toEqual([{ type: 'saved', id: 'before-restore', ok: true }]);
+  const messages = await page.evaluate(() => (window as unknown as ProbeWindow).__sent);
+  const recorded = messages.findIndex((m) => m.type === 'knuthTrack' && m.reason === 'Cell run [1]' && m.action === 'finish');
+  expect(recorded).toBeGreaterThan(-1);
+  expect(recorded).toBeLessThan(messages.findIndex((m) => m.type === 'saved'));
+  // A second run during a restore must not queue a write over its result.
+  await page.locator('.cell .run').first().click();
+  await expect(page.locator('#toast')).toContainText('finish restoring');
+  await fire(page, 'reload', { id: 'complete', paths: [DOC], to: SHA });
+  await expect(page.locator('#toast')).toContainText('every cell is stale');
+  await page.waitForTimeout(400);
+  expect((await sent(page, 'knuthTrack')).filter((m) => m.action === 'finish' && m.reason === 'Cell run [1]')).toHaveLength(1);
+});
+
+test('a running cell refuses a restore and a timed-out save releases while its output is still landing', async ({ page }) => {
+  await page.addInitScript(() => {
+    const probe = window as unknown as ProbeWindow;
+    probe.__track = true;
+    probe.__holdRun = true;
+    probe.__holdOutputs = true;
+  });
+  await open(page, '# %%\nanswer = 42\n');
+  await expect(page.locator('#history-tile')).toHaveAccessibleName('Knuth Track Changes');
+  await page.locator('.cell .run').first().click();
+  await expect(page.locator('.cell.running')).toHaveCount(1);
+  await fire(page, 'save', { id: 'still-running', reason: 'rewind' });
+  await expect.poll(() => sent(page, 'saved')).toEqual([{
+    type: 'saved', id: 'still-running', ok: false, error: 'A cell is running. Try restoring after it finishes.',
+  }]);
+  await fire(page, 'reload', { id: 'refused', paths: [] });
+  await page.evaluate(() => (window as unknown as ProbeWindow).__finishRun!());
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as ProbeWindow).__finishOutputs)).toBe(true);
+  await fire(page, 'save', { id: 'slow', reason: 'rewind' });
+  await fire(page, 'reload', { id: 'timeout', paths: [] });
+  await page.evaluate(() => (window as unknown as ProbeWindow).__finishOutputs!());
+  await expect.poll(async () => (await sent(page, 'saved')).at(-1)).toMatchObject({ id: 'slow', ok: true });
+  await page.locator('.cell .run').first().click();
+  await expect(page.locator('.cell.running')).toHaveCount(1);
 });

@@ -1078,8 +1078,8 @@ export class DocumentView {
     this.focusCell(v);
   }
 
-  /** A run is starting in a cell (the session puts the last receipt away). */
-  onRunStart?: (id: string) => void;
+  /** A run is starting. A restore can return false to hold off its writes. */
+  onRunStart?: (id: string) => boolean | void;
   /** A cell's row was built (render, insert, restore): the session hangs
    *  its chip there. */
   decorate?: (id: string, row: HTMLElement) => void;
@@ -1118,7 +1118,7 @@ export class DocumentView {
   /** Run one code cell; resolves true when it finished cleanly. */
   private async runCell(v: CellView): Promise<boolean> {
     if (v.cell.kind === 'text' || v.running) return false;
-    this.onRunStart?.(v.id);
+    if (this.onRunStart?.(v.id) === false) return false;
     const batch = this.batch;
     const started = performance.now();
     v.running = true;

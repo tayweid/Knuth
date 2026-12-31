@@ -1258,7 +1258,13 @@ $('export-tile').addEventListener('click', () => {
 
 const scrollRail = attachScrollRail(cellMarks(docView, (id) => session?.tables(id) ?? []), $('doc'), $('sheet'));
 docView.onOutputsCleared = () => scrollRail.cells();
+let activeCellRuns = 0;
 docView.onRunStart = (id) => {
+  if (tracking.enabled && fileManager.rewinding) {
+    toast('Wait for Track Changes to finish restoring before running a cell.');
+    return false;
+  }
+  activeCellRuns++;
   session?.runStarting(id);
   scrollRail.cells();
 };
@@ -1290,6 +1296,7 @@ const ranCells: number[] = [];
 let ranRaised = false;
 let runReport: Promise<void> | null = null;
 docView.onRunDone = (cell, ok) => {
+  activeCellRuns--;
   scrollRail.cells();
   if (!shell) return;
   ranCells.push(cell);
@@ -1636,7 +1643,20 @@ shell?.on('zoom', (detail) => {
 if (shell) {
   answerRewinds(shell, {
     path: () => fileManager.path,
-    save: () => fileManager.saveForRewind(),
+    save: async () => {
+      if (tracking.enabled && activeCellRuns) return 'A cell is running. Try restoring after it finishes.';
+      // Acquire the existing hold immediately. A timeout or a refusal in
+      // another window can release it while these output writes are landing.
+      const error = await fileManager.saveForRewind();
+      if (tracking.enabled && !error) {
+        let writing;
+        do {
+          writing = artifactsSettled;
+          await writing;
+        } while (writing !== artifactsSettled);
+      }
+      return error;
+    },
     // The close dialog's Save: a write that failed falls back to the save
     // panel, and says so itself (saveForClose, saveAs).
     saveForClose: (choose) => fileManager.saveForClose(choose),
